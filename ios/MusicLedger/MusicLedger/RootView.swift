@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 音楽手帳のルート。履歴の読み込み口は「データ」タブ1つだけ。
+/// Spotify統計のルート。履歴の読み込み口は「データ」タブ1つだけ。
 /// 読み込み状態（件数・期間・いつ読んだか）はデータタブの最上部と、
 /// 各タブの空状態から常に見える。普段使う操作を奥に隠さない。
 struct RootView: View {

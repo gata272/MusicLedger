@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 音楽手帳のテーマ。
+/// Spotify統計のテーマ。
 /// 紙色の背景、墨色の文字、強い色は朱色1色のみ。余白は 8 / 16 / 24。
 enum Theme {
     static let accent = Color(red: 0.780, green: 0.243, blue: 0.114) // 朱色

@@ -1,4 +1,4 @@
-# 音楽手帳（MusicLedger）
+# Spotify統計（MusicLedger）
 
 Spotifyの再生履歴を1回読み込むだけで、3つの見方ができるSwiftUIアプリです。
 
@@ -18,7 +18,7 @@ ZIP展開も自前リーダーで、外部依存（SPM）はありません。
 
 ## IPA版
 
-`ios/` 以下にSwiftUIアプリのソースがあります（表示名「音楽手帳」、iOS 17以降）。
+`ios/` 以下にSwiftUIアプリのソースがあります（表示名「Spotify統計」、iOS 17以降）。
 GitHub Actions（`.github/workflows/build-ipa.yml`）が未署名IPAをビルドし、成果物として添付します。
 タグ（`v*`）を打つとReleaseにも添付されます。受け取ったIPAはLiveContainerへ入れて使ってください。
 アイコンはビルド時に生成されます。
