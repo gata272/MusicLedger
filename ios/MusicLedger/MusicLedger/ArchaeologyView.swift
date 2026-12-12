@@ -379,11 +379,12 @@ struct ArchaeologyView: View {
             SectionLabel(title: "スキップ法医学", detail: "10回以上再生した曲")
             Card {
                 if let data = entertainment {
-                    if data.skipByRate.isEmpty {
-                        Text("10回以上再生した曲がまだありません。")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    } else {
-                        VStack(alignment: .leading, spacing: Theme.spaceM) {
+                    VStack(alignment: .leading, spacing: Theme.spaceM) {
+                        reasonEndSection(data)
+                        if data.skipByRate.isEmpty {
+                            Text("10回以上再生した曲がまだありません。")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        } else {
                             skipTable(title: "イントロで切られる曲",
                                       detail: "平均15秒以内、スキップ率30%以上",
                                       rows: Array(data.skipIntroCut.prefix(5)),
@@ -392,6 +393,7 @@ struct ArchaeologyView: View {
                                       detail: "スキップ率35%以上",
                                       rows: Array(data.skipLoved.prefix(5)),
                                       accentFirst: false)
+                            shuffleSkipSection(data)
                             skipTable(title: "スキップ率が高い曲",
                                       detail: nil,
                                       rows: Array(data.skipByRate.prefix(10)),
@@ -437,6 +439,93 @@ struct ArchaeologyView: View {
                             Text(row.avgSkipSec.map {
                                 "\(Format.count(row.plays))回中\(Format.count(row.skips))回、飛ばすまで平均\(Int($0.rounded()))秒"
                             } ?? "\(Format.count(row.plays))回中\(Format.count(row.skips))回")
+                                .font(.caption2).foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// 旧保存データ（shuffle/reasonEndなし）向けの次の一手。
+    /// 同じZIPを読み直すと、件数を増やさずに不足項目だけが補われる。
+    private func reloadHint(_ what: String) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceS) {
+            Text("\(what)は、履歴を読み込み直すと表示されます。「データ」タブで同じZIPをもう一度読み込んでください。重複は数え直されず、不足している情報だけが補われます。")
+                .font(.caption).foregroundStyle(.secondary)
+            Button("データタブで履歴を読み込み直す") { goToData() }
+                .buttonStyle(.bordered)
+                .tint(Theme.accent)
+                .frame(minHeight: 44)
+        }
+    }
+
+    /// 終わり方の内訳（reason_endの分布）。棒は無彩色で、焦点は作らない。
+    private func reasonEndSection(_ data: EntertainmentData) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceS) {
+            Text("終わり方の内訳").font(.subheadline.weight(.semibold))
+            if !data.hasReasonEndData {
+                reloadHint("終わり方の内訳")
+            } else {
+                ForEach(Array(data.reasonEndRows.prefix(8))) { row in
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.spaceS) {
+                        Text(row.label)
+                            .font(.subheadline).lineLimit(1)
+                            .frame(width: 112, alignment: .leading)
+                        GeometryReader { geo in
+                            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                .fill(Color.primary.opacity(0.16))
+                                .frame(width: max(2, geo.size.width * CGFloat(row.share)),
+                                       height: 8)
+                                .frame(maxHeight: .infinity, alignment: .center)
+                        }
+                        .frame(height: 16)
+                        Text("\(Format.count(row.count))件")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .monospacedDigit()
+                        Text(shareLabel(row.share))
+                            .font(.caption).foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .frame(width: 48, alignment: .trailing)
+                    }
+                }
+            }
+        }
+    }
+
+    private func shareLabel(_ share: Double) -> String {
+        String(format: "%.1f%%", share * 100)
+    }
+
+    /// シャッフルのときだけ飛ばされる曲。
+    private func shuffleSkipSection(_ data: EntertainmentData) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceS) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceS) {
+                Text("シャッフルのときだけ飛ばされる曲")
+                    .font(.subheadline.weight(.semibold))
+                Text("シャッフル時 / 通常")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if !data.hasShuffleData {
+                reloadHint("シャッフルのときだけ飛ばされる曲")
+            } else if data.skipShuffleOnly.isEmpty {
+                Text("条件に合う曲はありませんでした。")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(data.skipShuffleOnly.prefix(5))) { row in
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.title).font(.subheadline).lineLimit(1)
+                            Text(row.artist)
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text("\(Format.percent(row.shuffleRate)) / \(Format.percent(row.nonShuffleRate))")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                                .monospacedDigit()
+                            Text("シャッフル\(Format.count(row.shufflePlays))回、通常\(Format.count(row.nonShufflePlays))回")
                                 .font(.caption2).foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }

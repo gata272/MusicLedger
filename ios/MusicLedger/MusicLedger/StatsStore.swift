@@ -75,10 +75,15 @@ final class StatsStore: ObservableObject {
               let artist = jsonString(line, key: "artist"),
               let album = jsonString(line, key: "album"),
               let key = jsonString(line, key: "key") else { return nil }
+        // sh/reは任意項目。旧保存データには無いので、その場合はnil（不明）のまま
+        let shuffle: Bool? = line.range(of: "\"sh\":true") != nil ? true
+            : (line.range(of: "\"sh\":false") != nil ? false : nil)
         return PlayEntry(t: t, ms: Int(ms), track: track, artist: artist,
                          album: album, key: key,
                          ep: line.range(of: "\"ep\":true") != nil,
-                         sk: line.range(of: "\"sk\":true") != nil ? true : nil)
+                         sk: line.range(of: "\"sk\":true") != nil ? true : nil,
+                         shuffle: shuffle,
+                         reasonEnd: jsonString(line, key: "re"))
     }
 
     nonisolated private static func jsonInt(_ line: Substring, key: String) -> Int64? {
@@ -306,15 +311,27 @@ final class StatsStore: ObservableObject {
         let ms: Int
     }
 
-    /// 既存データと新規データを重複除去してマージし、時系列順に並べ替える
+    /// 既存データと新規データを重複除去してマージし、時系列順に並べ替える。
+    /// 重複した再生でも、既存側で不明（nil）な項目（sk/shuffle/reasonEnd）は
+    /// 新規側の値で補う。旧保存データを読み込んだ状態で同じZIPを読み直すと、
+    /// 件数は増えずにシャッフル・終わり方の情報だけが埋まる。
     nonisolated private static func mergeEntries(existing: [PlayEntry], fresh: [PlayEntry]) -> (entries: [PlayEntry], added: Int) {
-        var seen = Set(existing.map { DedupKey(t: $0.t, key: $0.key, ms: $0.ms) })
         var result = existing
+        var indexByKey: [DedupKey: Int] = [:]
+        indexByKey.reserveCapacity(existing.count + fresh.count)
+        for (i, e) in existing.enumerated() {
+            let k = DedupKey(t: e.t, key: e.key, ms: e.ms)
+            if indexByKey[k] == nil { indexByKey[k] = i }
+        }
         var added = 0
         for e in fresh {
             let k = DedupKey(t: e.t, key: e.key, ms: e.ms)
-            if !seen.contains(k) {
-                seen.insert(k)
+            if let i = indexByKey[k] {
+                if result[i].sk == nil { result[i].sk = e.sk }
+                if result[i].shuffle == nil { result[i].shuffle = e.shuffle }
+                if result[i].reasonEnd == nil { result[i].reasonEnd = e.reasonEnd }
+            } else {
+                indexByKey[k] = result.count
                 result.append(e)
                 added += 1
             }

@@ -12,6 +12,17 @@ struct PlayEntry: Codable {
     var key: String   // spotify_track_uri、無ければ track|artist
     var ep: Bool      // ポッドキャスト／オーディオブック
     var sk: Bool? = nil // スキップしたか（考古学のスキップ集計用。旧保存データには無い）
+    var shuffle: Bool? = nil   // シャッフル再生だったか（旧保存データには無い＝不明）
+    var reasonEnd: String? = nil // reason_endの生値（trackdone/fwdbtn等。旧保存データには無い＝不明）
+
+    // 保存サイズを抑えるため、新規2項目だけ短いキーで保存する。
+    // 既存項目のキーは従来どおり（旧保存データ・バックアップをそのまま読める）。
+    // shuffle/reasonEndは任意項目なので、欠落した旧データはnil（不明）として読める。
+    enum CodingKeys: String, CodingKey {
+        case t, ms, track, artist, album, key, ep, sk, hour, wd, ord, mon
+        case shuffle = "sh"
+        case reasonEnd = "re"
+    }
     // パース時に1回だけ計算する派生値。集計ではこれを使い、1件ごとの
     // Calendar呼び出しをなくす（v1.2までホーム画面の表示前に14万件×
     // 数回のCalendar呼び出しがメインスレッドで走り、固まって見えた）
@@ -22,7 +33,8 @@ struct PlayEntry: Codable {
 
     var date: Date { Date(timeIntervalSince1970: Double(t) / 1000.0) }
 
-    init(t: Int64, ms: Int, track: String, artist: String, album: String, key: String, ep: Bool, sk: Bool? = nil) {
+    init(t: Int64, ms: Int, track: String, artist: String, album: String, key: String, ep: Bool,
+         sk: Bool? = nil, shuffle: Bool? = nil, reasonEnd: String? = nil) {
         self.t = t
         self.ms = ms
         self.track = track
@@ -31,6 +43,8 @@ struct PlayEntry: Codable {
         self.key = key
         self.ep = ep
         self.sk = sk
+        self.shuffle = shuffle
+        self.reasonEnd = reasonEnd
         let d = PlayEntry.derived(t: t)
         self.hour = d.hour
         self.wd = d.wd
@@ -190,7 +204,9 @@ enum HistoryParser {
                         album: d["master_metadata_album_album_name"] as? String ?? "",
                         key: d["spotify_track_uri"] as? String ?? (track + "|" + (artist ?? "")),
                         ep: false,
-                        sk: (d["skipped"] as? Bool) ?? ((d["reason_end"] as? String) == "fwdbtn")))
+                        sk: (d["skipped"] as? Bool) ?? ((d["reason_end"] as? String) == "fwdbtn"),
+                        shuffle: d["shuffle"] as? Bool,
+                        reasonEnd: d["reason_end"] as? String))
                 } else if let epName = d["episode_name"] as? String {
                     let show = d["episode_show_name"] as? String
                     out.append(PlayEntry(
@@ -198,7 +214,9 @@ enum HistoryParser {
                         artist: show ?? "（不明な番組）",
                         album: "",
                         key: d["spotify_episode_uri"] as? String ?? (epName + "|" + (show ?? "")),
-                        ep: true))
+                        ep: true,
+                        shuffle: d["shuffle"] as? Bool,
+                        reasonEnd: d["reason_end"] as? String))
                 } else if let abTitle = d["audiobook_title"] as? String {
                     out.append(PlayEntry(
                         t: t, ms: ms,
@@ -206,7 +224,9 @@ enum HistoryParser {
                         artist: abTitle,
                         album: "",
                         key: d["audiobook_uri"] as? String ?? abTitle,
-                        ep: true))
+                        ep: true,
+                        shuffle: d["shuffle"] as? Bool,
+                        reasonEnd: d["reason_end"] as? String))
                 }
             } else if let endTime = d["endTime"] as? String,
                       let track = d["trackName"] as? String {

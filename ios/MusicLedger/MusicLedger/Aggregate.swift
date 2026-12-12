@@ -97,8 +97,8 @@ enum AggregateBuilder {
 //
 // 時代区分・離脱と復帰・スキップ法医学・記念日・ランダムな1日の候補日を、
 // [PlayEntry] の1回走査で導出する。再パースはしない。
-// PlayEntryにはshuffle/reason_endが無いため、Web版の「シャッフル時だけ」と
-// 「終わり方の内訳」は移植せず、代わりに時間帯・曜日別スキップ率を出す。
+// shuffle/reasonEndは旧保存データでは不明（nil）のため、該当する分析は
+// 情報のある再生だけを母数にし、情報が無ければ空として画面側で案内する。
 
 struct EraSpan: Sendable, Identifiable {
     var artist: String
@@ -143,6 +143,29 @@ struct AnniversaryRow: Sendable, Identifiable {
     var id: String { key }
 }
 
+/// シャッフルのときだけ飛ばされる曲（Web版と同じ条件で抽出する）。
+struct ShuffleSkipRow: Sendable, Identifiable {
+    var key: String
+    var title: String
+    var artist: String
+    var plays: Int
+    var shufflePlays: Int
+    var nonShufflePlays: Int
+    var shuffleRate: Double
+    var nonShuffleRate: Double
+    var diff: Double { shuffleRate - nonShuffleRate }
+    var id: String { key }
+}
+
+/// 終わり方（reason_end）の内訳1行。
+struct ReasonEndRow: Sendable, Identifiable {
+    var reason: String   // 生値（trackdone等）
+    var label: String    // 日本語ラベル
+    var count: Int
+    var share: Double    // 情報のある再生全体に対する割合
+    var id: String { reason }
+}
+
 struct RateBucket: Sendable, Identifiable {
     var label: String
     var plays: Int
@@ -151,12 +174,24 @@ struct RateBucket: Sendable, Identifiable {
     var id: String { label }
 }
 
+private struct ShuffleAgg {
+    var shufflePlays: Int = 0
+    var shuffleSkips: Int = 0
+    var nonShufflePlays: Int = 0
+    var nonShuffleSkips: Int = 0
+}
+
 struct EntertainmentData: Sendable {
     var eras: [EraSpan] = []
     var comebacks: [ComebackArtist] = []
     var skipByRate: [SkipTrackRow] = []
     var skipIntroCut: [SkipTrackRow] = []
     var skipLoved: [SkipTrackRow] = []
+    var skipShuffleOnly: [ShuffleSkipRow] = []
+    var reasonEndRows: [ReasonEndRow] = []
+    /// shuffle/reasonEndの情報がある再生が1件でもあるか（旧データ判定用）
+    var hasShuffleData: Bool = false
+    var hasReasonEndData: Bool = false
     var bandRates: [RateBucket] = []
     var weekdayRates: [RateBucket] = []
     var anniversaries: [AnniversaryRow] = []
@@ -171,6 +206,9 @@ enum EntertainmentBuilder {
         var monthPlays: [Int: Int] = [:]
         var artistMonths: [String: [Int: Int]] = [:]
         var skipMsByKey: [String: Int] = [:]
+        // 曲ごとのシャッフル時／通常の再生・スキップ数（情報のある再生だけ数える）
+        var shuffleByKey: [String: ShuffleAgg] = [:]
+        var reasonCounts: [String: Int] = [:]
         var bandPlays = [Int](repeating: 0, count: 4)
         var bandSkips = [Int](repeating: 0, count: 4)
         var wdPlays = [Int](repeating: 0, count: 7)
@@ -192,6 +230,21 @@ enum EntertainmentBuilder {
                 bandSkips[band] += 1
                 wdSkips[wd] += 1
             }
+            if let shuffle = entry.shuffle {
+                let key = entry.artist + "\u{1}" + entry.track
+                var agg = shuffleByKey[key] ?? ShuffleAgg()
+                if shuffle {
+                    agg.shufflePlays += 1
+                    if entry.sk == true { agg.shuffleSkips += 1 }
+                } else {
+                    agg.nonShufflePlays += 1
+                    if entry.sk == true { agg.nonShuffleSkips += 1 }
+                }
+                shuffleByKey[key] = agg
+            }
+            if let reasonEnd = entry.reasonEnd, !reasonEnd.isEmpty {
+                reasonCounts[reasonEnd, default: 0] += 1
+            }
         }
 
         var data = EntertainmentData()
@@ -206,6 +259,9 @@ enum EntertainmentBuilder {
         data.weekdayRates = (0..<7).map {
             RateBucket(label: wdLabels[$0], plays: wdPlays[$0], skips: wdSkips[$0])
         }
+        data.hasShuffleData = !shuffleByKey.isEmpty
+        data.hasReasonEndData = !reasonCounts.isEmpty
+        data.reasonEndRows = reasonEndRows(reasonCounts: reasonCounts)
         if let aggregate {
             let rows = skipRows(aggregate: aggregate, skipMsByKey: skipMsByKey)
             data.skipByRate = Array(rows.sorted {
@@ -216,6 +272,8 @@ enum EntertainmentBuilder {
             }.sorted { $0.rate > $1.rate }.prefix(10))
             data.skipLoved = Array(rows.filter { $0.rate >= 0.35 }
                 .sorted { $0.plays > $1.plays }.prefix(10))
+            data.skipShuffleOnly = shuffleOnlyRows(aggregate: aggregate,
+                                                   shuffleByKey: shuffleByKey)
             data.anniversaries = computeAnniversaries(aggregate: aggregate)
         }
         return data
@@ -333,6 +391,63 @@ enum EntertainmentBuilder {
                 avgSkipSec: stat.skips > 0
                     ? Double(skipMsByKey[stat.key] ?? 0) / Double(stat.skips) / 1000
                     : nil)
+        }
+    }
+
+    /// シャッフルのときだけ飛ばされる曲（Web版と同じ条件:
+    /// 10回以上再生、シャッフル時・通常とも5回以上、スキップ率の差30pt以上）。
+    /// Web版は通常側の母数を「全再生−シャッフル再生」とするが、こちらは
+    /// shuffle情報のある再生だけを母数にする（旧データ混在時に不明分を
+    /// 通常扱いして率を薄めないため）。
+    private static func shuffleOnlyRows(aggregate: ListeningAggregate,
+                                        shuffleByKey: [String: ShuffleAgg]) -> [ShuffleSkipRow] {
+        var out: [ShuffleSkipRow] = []
+        for stat in aggregate.tracks.values where stat.plays >= 10 {
+            guard let agg = shuffleByKey[stat.key],
+                  agg.shufflePlays >= 5, agg.nonShufflePlays >= 5 else { continue }
+            let shuffleRate = Double(agg.shuffleSkips) / Double(agg.shufflePlays)
+            let nonShuffleRate = Double(agg.nonShuffleSkips) / Double(agg.nonShufflePlays)
+            guard shuffleRate - nonShuffleRate >= 0.3 else { continue }
+            out.append(ShuffleSkipRow(
+                key: stat.key, title: stat.title, artist: stat.artist,
+                plays: stat.plays,
+                shufflePlays: agg.shufflePlays,
+                nonShufflePlays: agg.nonShufflePlays,
+                shuffleRate: shuffleRate,
+                nonShuffleRate: nonShuffleRate))
+        }
+        return Array(out.sorted { $0.diff > $1.diff }.prefix(15))
+    }
+
+    /// 終わり方の内訳。割合はreason_end情報のある再生全体に対するもの。
+    private static func reasonEndRows(reasonCounts: [String: Int]) -> [ReasonEndRow] {
+        let total = reasonCounts.values.reduce(0, +)
+        guard total > 0 else { return [] }
+        return reasonCounts
+            .map { reason, count in
+                ReasonEndRow(reason: reason,
+                             label: reasonEndLabel(reason),
+                             count: count,
+                             share: Double(count) / Double(total))
+            }
+            .sorted { $0.count > $1.count }
+    }
+
+    /// reason_endの生値を日本語にする（Web版のラベルと同じ。未知の値は生値のまま）。
+    static func reasonEndLabel(_ reason: String) -> String {
+        switch reason {
+        case "trackdone": return "最後まで再生"
+        case "fwdbtn": return "次へボタン"
+        case "backbtn": return "戻るボタン"
+        case "clickrow": return "別の曲を選択"
+        case "playbtn": return "再生ボタン"
+        case "remote": return "リモート操作"
+        case "trackerror": return "再生エラー"
+        case "endplay": return "再生終了"
+        case "logout": return "ログアウト"
+        case "unexpected_exit": return "予期しない終了"
+        case "appload": return "アプリ起動"
+        default: return reason
         }
     }
 
