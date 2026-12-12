@@ -6,6 +6,20 @@ struct ArchaeologyView: View {
     @EnvironmentObject private var store: StatsStore
     var goToData: () -> Void = {}
     @State private var selectedDate = Date()
+    @State private var entertainment: EntertainmentData? = nil
+    @State private var dayPlays: [DayPlay] = []
+    @State private var daySummaryText: String? = nil
+    @State private var showAllPlays = false
+    @State private var drewRandomDay = false
+
+    private struct DayPlay: Identifiable {
+        var id: Int
+        var time: String
+        var title: String
+        var artist: String
+        var ms: Int
+        var skipped: Bool
+    }
 
     var body: some View {
         NavigationStack {
@@ -14,10 +28,13 @@ struct ArchaeologyView: View {
                     if let aggregate = store.aggregate {
                         todayDigSection(aggregate)
                         summarySection(aggregate)
-                        monthlySection(aggregate)
                         archaeologySection(aggregate)
+                        eraSection
+                        monthlySection(aggregate)
                         buriedSection(aggregate)
-                        skipSection(aggregate)
+                        comebackSection
+                        skipSection
+                        anniversarySection
                     } else {
                         emptySection
                     }
@@ -27,6 +44,17 @@ struct ArchaeologyView: View {
             .background(Theme.pageBackground)
             .navigationTitle("聴取考古学")
         }
+        .task(id: "\(store.entries.count)-\(store.aggregate?.totalPlays ?? 0)") {
+            let entries = store.entries
+            let aggregate = store.aggregate
+            guard !entries.isEmpty else { entertainment = nil; return }
+            entertainment = await Task.detached(priority: .userInitiated) {
+                EntertainmentBuilder.build(entries: entries, aggregate: aggregate)
+            }.value
+        }
+        .onAppear { refreshDayPlays() }
+        .onChange(of: selectedDate) { _, _ in refreshDayPlays() }
+        .onChange(of: store.entries.count) { _, _ in refreshDayPlays() }
     }
 
     private var emptySection: some View {
@@ -62,54 +90,150 @@ struct ArchaeologyView: View {
         }
     }
 
+    // MARK: - あの日 / ランダムな1日（分単位タイムライン）
+
     private func archaeologySection(_ aggregate: ListeningAggregate) -> some View {
-        let dayKey = Format.dayKey.string(from: selectedDate)
-        let dayStat = aggregate.days[dayKey]
-        let topTracks: [(stat: TrackStat, count: Int)] = (dayStat?.tracks ?? [:])
-            .compactMap { key, count in
-                aggregate.tracks[key].map { (stat: $0, count: count) }
-            }
-            .sorted { $0.count > $1.count }
-            .prefix(10)
-            .map { $0 }
-        return VStack(alignment: .leading, spacing: Theme.spaceS) {
+        VStack(alignment: .leading, spacing: Theme.spaceS) {
             SectionLabel(title: "あの日、何を聴いていたか")
+            Button {
+                drawRandomDay()
+            } label: {
+                Label(drewRandomDay ? "別の日を引く" : "ランダムな1日を引く",
+                      systemImage: "shuffle")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .primaryButton()
+            .disabled(entertainment?.recordedDays.isEmpty ?? true)
             HStack(spacing: Theme.spaceM) {
                 DatePicker("日付", selection: $selectedDate, displayedComponents: .date)
                     .labelsHidden()
+                    .frame(minHeight: 44)
                 Button("1年前の今日を見る") {
                     if let date = Calendar.current.date(byAdding: .year, value: -1, to: Date()) {
+                        drewRandomDay = false
                         selectedDate = date
                     }
                 }
                 .buttonStyle(.bordered)
                 .tint(Theme.accent)
+                .frame(minHeight: 44)
             }
             Card {
-                if let dayStat {
+                if dayPlays.isEmpty {
+                    Text("この日の再生記録はありません。「ランダムな1日を引く」で記録のある日へ移れます。")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                } else {
                     VStack(alignment: .leading, spacing: Theme.spaceS) {
-                        Text("\(Format.count(dayStat.plays))回、\(Format.count(dayStat.msPlayed / 60_000))分聴いていました")
-                            .font(.subheadline.weight(.medium))
-                        ForEach(topTracks, id: \.stat.key) { item in
-                            HStack {
+                        Text(Format.japaneseDay(Format.dayKey.string(from: selectedDate)))
+                            .font(.headline)
+                        if let daySummaryText {
+                            Text(daySummaryText)
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        ForEach(visibleDayPlays) { play in
+                            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceS) {
+                                Text(play.time)
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                    .frame(width: 48, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(item.stat.title).font(.subheadline).lineLimit(1)
-                                    Text(item.stat.artist)
+                                    HStack(spacing: Theme.spaceS) {
+                                        Text(play.title).font(.subheadline).lineLimit(1)
+                                        if play.skipped {
+                                            Text("スキップ")
+                                                .font(.caption2.weight(.medium))
+                                                .foregroundStyle(Theme.accent)
+                                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                                .background(Theme.accentSoft, in: Capsule())
+                                        }
+                                    }
+                                    Text(play.artist)
                                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer()
-                                Text("\(Format.count(item.count))回")
-                                    .font(.subheadline).foregroundStyle(.secondary)
+                                Text(durationLabel(play.ms))
+                                    .font(.caption).foregroundStyle(.secondary)
                                     .monospacedDigit()
                             }
                         }
+                        if !showAllPlays && dayPlays.count > 100 {
+                            Button("残り\(Format.count(dayPlays.count - 100))件を表示") {
+                                showAllPlays = true
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(Theme.accent)
+                            .frame(minHeight: 44)
+                        }
                     }
-                } else {
-                    Text("この日の再生記録はありません。別の日付を選ぶか、1年前の今日を見てください。")
-                        .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
         }
+    }
+
+    private var visibleDayPlays: [DayPlay] {
+        showAllPlays ? dayPlays : Array(dayPlays.prefix(100))
+    }
+
+    private func drawRandomDay() {
+        guard let days = entertainment?.recordedDays, let ord = days.randomElement()
+        else { return }
+        let parts = AggregateBuilder.dayString(ordinal: ord)
+            .split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return }
+        var components = DateComponents()
+        components.year = parts[0]
+        components.month = parts[1]
+        components.day = parts[2]
+        components.hour = 12
+        guard let date = Calendar.current.date(from: components) else { return }
+        drewRandomDay = true
+        showAllPlays = false
+        if Calendar.current.isDate(date, inSameDayAs: selectedDate) {
+            refreshDayPlays()
+        } else {
+            selectedDate = date
+        }
+    }
+
+    /// 選択日の再生を時刻順に取り出す（その日分だけ走査する）。
+    private func refreshDayPlays() {
+        showAllPlays = false
+        let ord = DayCalc.ordinal(selectedDate)
+        let calendar = Calendar.current
+        var plays: [DayPlay] = []
+        var totalMs = 0
+        var msByArtist: [String: Int] = [:]
+        var longest: PlayEntry? = nil
+        for entry in store.entries where !entry.ep && entry.ord == ord {
+            let minute = calendar.component(.minute, from: entry.date)
+            plays.append(DayPlay(
+                id: plays.count,
+                time: String(format: "%02d:%02d", entry.hour, minute),
+                title: entry.track, artist: entry.artist,
+                ms: entry.ms, skipped: entry.sk == true))
+            totalMs += entry.ms
+            msByArtist[entry.artist, default: 0] += entry.ms
+            if longest == nil || entry.ms > (longest?.ms ?? 0) { longest = entry }
+        }
+        dayPlays = plays
+        if plays.isEmpty {
+            daySummaryText = nil
+        } else {
+            var text = "\(Format.count(plays.count))件、合計\(durationLabel(totalMs))"
+            if let top = msByArtist.max(by: { $0.value < $1.value }) {
+                text += "。最も長く聴いたのは\(top.key)"
+            }
+            if let longest {
+                text += "。その日の一曲は「\(longest.track)」"
+            }
+            daySummaryText = text
+        }
+    }
+
+    private func durationLabel(_ ms: Int) -> String {
+        let seconds = Int((Double(ms) / 1000).rounded())
+        if seconds < 60 { return "\(seconds)秒" }
+        return "\(seconds / 60)分\(String(format: "%02d", seconds % 60))秒"
     }
 
     private func buriedSection(_ aggregate: ListeningAggregate) -> some View {
@@ -147,39 +271,255 @@ struct ArchaeologyView: View {
         }
     }
 
-    private func skipSection(_ aggregate: ListeningAggregate) -> some View {
-        let skippers = aggregate.tracks.values
-            .filter { $0.plays >= 10 }
-            .sorted {
-                Double($0.skips) / Double($0.plays) > Double($1.skips) / Double($1.plays)
-            }
-            .prefix(10)
-        return VStack(alignment: .leading, spacing: Theme.spaceS) {
-            SectionLabel(title: "スキップ率の高い曲", detail: "10回以上再生")
+    // MARK: - 時代区分
+
+    private static let eraColors: [Color] = [
+        Color(red: 0.780, green: 0.243, blue: 0.114),
+        Color(red: 0.180, green: 0.369, blue: 0.306),
+        Color(red: 0.541, green: 0.427, blue: 0.122),
+        Color(red: 0.251, green: 0.314, blue: 0.420),
+        Color(red: 0.478, green: 0.231, blue: 0.310),
+        Color(red: 0.310, green: 0.420, blue: 0.180),
+        Color(red: 0.420, green: 0.290, blue: 0.184),
+        Color(red: 0.200, green: 0.333, blue: 0.369),
+        Color(red: 0.549, green: 0.290, blue: 0.184),
+        Color(red: 0.329, green: 0.282, blue: 0.420),
+    ]
+
+    private func eraColor(_ index: Int) -> Color {
+        Self.eraColors[index % Self.eraColors.count]
+    }
+
+    @ViewBuilder
+    private var eraSection: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceS) {
+            SectionLabel(title: "時代区分", detail: "月ごとの最多アーティスト")
             Card {
-                if skippers.isEmpty {
-                    Text("10回以上再生した曲がまだありません。")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                } else {
-                VStack(spacing: Theme.spaceS) {
-                    ForEach(Array(skippers.enumerated()), id: \.element.key) { index, stat in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(stat.title).font(.subheadline).lineLimit(1)
-                                Text(stat.artist)
-                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let eras = entertainment?.eras, !eras.isEmpty {
+                    VStack(alignment: .leading, spacing: Theme.spaceM) {
+                        GeometryReader { geo in
+                            HStack(spacing: 1) {
+                                ForEach(eras) { era in
+                                    Rectangle()
+                                        .fill(eraColor(era.colorIndex))
+                                        .frame(width: max(2, geo.size.width
+                                            * CGFloat(era.months.count)
+                                            / CGFloat(max(1, eras.reduce(0) { $0 + $1.months.count }))))
+                                }
                             }
-                            Spacer()
-                            Text(Format.percent(Double(stat.skips) / Double(stat.plays)))
+                        }
+                        .frame(height: 40)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        VStack(spacing: Theme.spaceS) {
+                            ForEach(eras) { era in
+                                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceS) {
+                                    Circle()
+                                        .fill(eraColor(era.colorIndex))
+                                        .frame(width: 8, height: 8)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("\(era.artist)の時代")
+                                            .font(.subheadline.weight(.medium)).lineLimit(1)
+                                        Text("\(EntertainmentBuilder.monthLabel(era.startMon)) 〜 \(EntertainmentBuilder.monthLabel(era.endMon))（\(era.months.count)か月）")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                            .monospacedDigit()
+                                    }
+                                    Spacer()
+                                    Text(hoursLabel(era.ms))
+                                        .font(.subheadline).foregroundStyle(.secondary)
+                                        .monospacedDigit()
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(entertainment == nil
+                         ? "時代を計算しています。"
+                         : "時代を区切るには、もう少し長い期間の履歴が必要です。")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    // MARK: - 離脱と復帰
+
+    @ViewBuilder
+    private var comebackSection: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceS) {
+            SectionLabel(title: "離脱と復帰", detail: "半年以上の空白から")
+            Card {
+                if let rows = entertainment?.comebacks, !rows.isEmpty {
+                    VStack(spacing: Theme.spaceM) {
+                        ForEach(Array(rows.prefix(10))) { row in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.artist)
+                                    .font(.subheadline.weight(.medium)).lineLimit(1)
+                                Text("\(EntertainmentBuilder.monthLabel(row.lastBeforeMon))まで聴いていて、\(row.gapMonths)か月の空白のあと\(EntertainmentBuilder.monthLabel(row.returnedMon))に復帰しました。空白前\(hoursLabel(row.beforeMs))、復帰後\(hoursLabel(row.afterMs))です。")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                } else {
+                    Text(entertainment == nil
+                         ? "復帰の記録を計算しています。"
+                         : "半年以上の空白からの復帰は見つかりませんでした。")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    // MARK: - スキップ法医学
+
+    @ViewBuilder
+    private var skipSection: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceS) {
+            SectionLabel(title: "スキップ法医学", detail: "10回以上再生した曲")
+            Card {
+                if let data = entertainment {
+                    if data.skipByRate.isEmpty {
+                        Text("10回以上再生した曲がまだありません。")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        VStack(alignment: .leading, spacing: Theme.spaceM) {
+                            skipTable(title: "イントロで切られる曲",
+                                      detail: "平均15秒以内、スキップ率30%以上",
+                                      rows: Array(data.skipIntroCut.prefix(5)),
+                                      accentFirst: false)
+                            skipTable(title: "よく飛ばすのに、よく再生する曲",
+                                      detail: "スキップ率35%以上",
+                                      rows: Array(data.skipLoved.prefix(5)),
+                                      accentFirst: false)
+                            skipTable(title: "スキップ率が高い曲",
+                                      detail: nil,
+                                      rows: Array(data.skipByRate.prefix(10)),
+                                      accentFirst: true)
+                            skipHabitText(data)
+                        }
+                    }
+                } else {
+                    Text("スキップの癖を計算しています。")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func skipTable(title: String, detail: String?,
+                           rows: [SkipTrackRow], accentFirst: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceS) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceS) {
+                Text(title).font(.subheadline.weight(.semibold))
+                if let detail {
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if rows.isEmpty {
+                Text("条件に合う曲はありませんでした。")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(rows.enumerated()), id: \.element.key) { index, row in
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.title).font(.subheadline).lineLimit(1)
+                            Text(row.artist)
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(Format.percent(row.rate))
                                 .font(.subheadline)
-                                .foregroundStyle(index == 0 ? Theme.accent : Color.secondary)
+                                .foregroundStyle(accentFirst && index == 0
+                                                 ? Theme.accent : Color.secondary)
+                                .monospacedDigit()
+                            Text(row.avgSkipSec.map {
+                                "\(Format.count(row.plays))回中\(Format.count(row.skips))回、飛ばすまで平均\(Int($0.rounded()))秒"
+                            } ?? "\(Format.count(row.plays))回中\(Format.count(row.skips))回")
+                                .font(.caption2).foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private func skipHabitText(_ data: EntertainmentData) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceS) {
+            Text("飛ばしやすい時間").font(.subheadline.weight(.semibold))
+            Text(habitSentence(data))
+                .font(.subheadline).foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+    }
+
+    private func habitSentence(_ data: EntertainmentData) -> String {
+        let bands = data.bandRates.filter { $0.plays >= 100 }
+        let weekdays = data.weekdayRates.filter { $0.plays >= 100 }
+        var parts: [String] = []
+        if let peak = bands.max(by: { $0.rate < $1.rate }) {
+            parts.append("時間帯では\(peak.label)が最も高く、スキップ率は\(Format.percent(peak.rate))です")
+        }
+        if let peak = weekdays.max(by: { $0.rate < $1.rate }) {
+            parts.append("曜日では\(peak.label)が\(Format.percent(peak.rate))で最も高くなっています")
+        }
+        return parts.isEmpty
+            ? "時間帯や曜日の癖を見るには、もう少し再生記録が必要です。"
+            : parts.joined(separator: "。") + "。"
+    }
+
+    // MARK: - 初聴取記念日
+
+    @ViewBuilder
+    private var anniversarySection: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceS) {
+            SectionLabel(title: "初聴取記念日", detail: "今日から前後7日")
+            Card {
+                if let rows = entertainment?.anniversaries, !rows.isEmpty {
+                    VStack(spacing: Theme.spaceS) {
+                        ForEach(rows) { row in
+                            HStack(alignment: .firstTextBaseline) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(row.title).font(.subheadline).lineLimit(1)
+                                    Text("\(row.artist)（初聴取は\(Format.japaneseDay(row.firstPlayed))）")
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 1) {
+                                    Text(anniversaryLabel(row))
+                                        .font(.subheadline)
+                                        .foregroundStyle(row.diffDays == 0
+                                                         ? Theme.accent : Color.secondary)
+                                        .monospacedDigit()
+                                    Text("\(Format.count(row.plays))回再生")
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                        .monospacedDigit()
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(entertainment == nil
+                         ? "記念日を計算しています。"
+                         : "今日から7日以内に初聴取記念日はありません。また来週開くと、次の記念日が近づいています。")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
         }
+    }
+
+    private func anniversaryLabel(_ row: AnniversaryRow) -> String {
+        if row.diffDays == 0 { return "今日で\(row.years)年" }
+        if row.diffDays > 0 { return "\(row.diffDays)日後に\(row.years)年" }
+        return "\(-row.diffDays)日前に\(row.years)年"
+    }
+
+    private func hoursLabel(_ ms: Int) -> String {
+        let hours = Double(ms) / 3_600_000
+        if hours >= 100 { return "\(Format.count(Int(hours.rounded())))時間" }
+        return String(format: "%.1f時間", hours)
     }
 
     // MARK: - 今日の掘り起こし（Web版と共通の考え方）
