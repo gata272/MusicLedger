@@ -1,0 +1,58 @@
+/* Glisse部品の配置と、現行CSSへの上書き。ガラス質感はGlisseが担う。 */
+
+/* タブバーは画面下部に固定。全タブで消えない。 */
+.tabbar-wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  padding: 0 16px;
+}
+.tabbar-wrap > * { pointer-events: auto; }
+
+/* 固定タブバーに末尾が隠れないよう本文に下部パディング */
+.content { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+
+/* 統計の操作バー: 面は持たず、Glisse部品だけを浮かせる */
+.toolbar {
+  position: sticky;
+  top: 8px;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+#glisse-period { flex: 1 1 auto; min-width: 0; }
+#glisse-period > * { width: 100%; }
+#glisse-search { flex: 1 1 180px; min-width: 0; }
+#glisse-search > * { width: 100%; font-size: 16px; }
+
+/* 考古学の目次チップ: 静かな面のまま（ガラスは浮遊部品だけ） */
+nav.chips {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: 0 2px 10px rgb(60 45 25 / .08);
+}
+
+.merge-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.legacy-hidden { display: none !important; }
+
+/* Glisse部品のタップ領域を44pxに寄せる */
+.tabbar-wrap button { min-height: 44px; }
