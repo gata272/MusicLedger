@@ -36,6 +36,7 @@ export default function App() {
   const [discoSeg, setDiscoSeg] = useState("unheard");
   const [merge, setMerge] = useState(true);
   const [search, setSearch] = useState("");
+  const [fetching, setFetching] = useState(false);
   const [mounts, setMounts] = useState({});
   const startedRef = useRef(false);
 
@@ -51,6 +52,20 @@ export default function App() {
     setMounts(found);
     const mergeEl = document.getElementById("disco-mergeToggle");
     if (mergeEl) setMerge(mergeEl.checked);
+    // 旧ロジック側で状態が変わる場合（カスタム期間・年別で期間選択が外れる、
+    // カタログ取得中はボタンが無効になる）もGlisse部品の表示に反映する。
+    const periodSeg = document.getElementById("periodSeg");
+    if (periodSeg) {
+      new MutationObserver(() => {
+        const on = periodSeg.querySelector('button[aria-pressed="true"]');
+        setPeriod(on ? on.dataset.period : null);
+      }).observe(periodSeg, { subtree: true, attributes: true, attributeFilter: ["aria-pressed"] });
+    }
+    const fetchBtn = document.getElementById("disco-fetchBtn");
+    if (fetchBtn) {
+      new MutationObserver(() => setFetching(fetchBtn.disabled))
+        .observe(fetchBtn, { attributes: true, attributeFilter: ["disabled"] });
+    }
   }, []);
 
   const changeTab = (v) => {
@@ -136,14 +151,14 @@ export default function App() {
         />, mounts["glisse-disco-seg"])}
 
       {mounts["glisse-merge"] && createPortal(
-        <span className="merge-row">
+        <span className="merge-row" onClick={() => changeMerge(!merge)}>
           <Switch checked={merge} onCheckedChange={changeMerge}
             aria-label="バージョン違いを同一曲とみなす" />
           <span>バージョン違い（Live / Remaster / Acoustic等）を同一曲とみなす</span>
         </span>, mounts["glisse-merge"])}
 
       {mounts["glisse-disco-fetchBtn"] && createPortal(
-        <Button variant="filled" size="lg" tint="#c73e1d"
+        <Button variant="filled" size="lg" tint="#c73e1d" disabled={fetching}
           onClick={() => clickLegacy("#disco-fetchBtn")}>カタログを取得</Button>,
         mounts["glisse-disco-fetchBtn"])}
 

@@ -31,10 +31,18 @@
   border: 0;
   box-shadow: none;
 }
-#glisse-period { flex: 1 1 auto; min-width: 0; }
-#glisse-period > * { width: 100%; }
+/* SegmentedControlは1項目84px固定で、つまみ位置もその前提で計算される。
+   幅100%に伸ばすとガラスの帯だけが広がり、文字とつまみが左に寄ってずれる。
+   本来の幅のまま置き、狭い画面では項目幅そのものを縮める。 */
+#glisse-period { flex: 0 1 auto; min-width: 0; }
+#glisse-period .lg-segmented {
+  --lg-tab-width: min(84px, calc((100vw - 32px) / 4));
+}
+#glisse-disco-seg .lg-segmented {
+  --lg-tab-width: min(84px, calc((100vw - 56px) / 3));
+}
 #glisse-search { flex: 1 1 180px; min-width: 0; }
-#glisse-search > * { width: 100%; font-size: 16px; }
+#glisse-search .lg-input { width: 100%; max-width: none; }
 
 /* 考古学の目次チップ: 静かな面のまま（ガラスは浮遊部品だけ） */
 nav.chips {
@@ -44,15 +52,56 @@ nav.chips {
   box-shadow: 0 2px 10px rgb(60 45 25 / .08);
 }
 
+/* 制覇率の「バージョン違いを同一曲とみなす」: 行全体を押せるようにする */
+#glisse-merge { flex: 1 1 100%; }
 .merge-row {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  width: 100%;
   min-height: 44px;
   font-size: 14px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
+.merge-row .lg-switch { flex: none; }
+.merge-row > span:last-child { flex: 1; min-width: 0; }
 
 .legacy-hidden { display: none !important; }
 
-/* Glisse部品のタップ領域を44pxに寄せる */
-.tabbar-wrap button { min-height: 44px; }
+/* ---- 旧CSSの全体指定をGlisse部品に当てない ----
+   legacy.css の button / input[type=search] への全体指定は、Glisse部品の
+   内部要素（セグメントのボタン、スイッチ、タブ、検索欄のinput）にも当たる。
+   特に min-height:44px は高さ40px/26px前提の部品を引き伸ばし、
+   つまみと文字の位置がずれる。ここでGlisse本来の値に戻す。 */
+button.lg-button,
+button.lg-tab,
+button.lg-switch,
+button.lg-input-clear {
+  min-height: 0;
+}
+button.lg-tab:active,
+button.lg-switch:active,
+button.lg-button:active,
+button.lg-input-clear:active {
+  transform: none;
+}
+@media (hover: hover) {
+  button.lg-tab:hover,
+  button.lg-switch:hover,
+  button.lg-input-clear:hover {
+    background: none;
+  }
+}
+/* 検索欄のinput: input[type=search] の全体指定（枠・背景・padding・
+   min-height・min-width）がGlisse側と同詳細度で後勝ちするため、明示的に戻す */
+.lg-input input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
