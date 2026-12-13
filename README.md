@@ -28,3 +28,11 @@ GitHub Actions（`.github/workflows/build-ipa.yml`）が未署名IPAをビルド
 読み込んだ履歴はアプリ内（Documents）にのみ保存され、外部に送信されることはありません。
 制覇率のカタログ取得のときだけ、アーティスト名をApple（iTunes Search API）へ送ります。
 大事な記録は「データ」タブのバックアップ書き出しで保存してください。
+
+## Web版（GitHub Pages）
+
+https://gata272.github.io/MusicLedger/
+
+リポジトリ直下の `index.html` 1ファイルで、統計／考古学／制覇率／データの4タブ構成です。
+履歴の読み込みはデータタブ1箇所で、集計だけをブラウザのIndexedDBに保存します。
+履歴ファイルは外部へ送信されません（カタログ取得時のアーティスト名のみiTunes Search APIへ送ります）。

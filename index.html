@@ -1,0 +1,1689 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spotify統計</title>
+<meta name="description" content="Spotifyの再生履歴から、ランキング・聴取考古学・全曲制覇率を見る。履歴は端末の外へ出ません。">
+<style>
+:root{--bg:#faf8f4;--surface:#fff;--surface2:#f3f0e8;--ink:#1c1a17;--muted:#6f6a61;--faint:#a39c8d;--line:rgb(28 26 23/.09);--accent:#c73e1d;--glass-bg:rgb(255 255 255/.55);--glass-border:rgb(255 255 255/.65);--glass-rim:rgb(255 255 255/.8);--glass-shadow:0 12px 32px rgb(60 45 25/.14),0 2px 8px rgb(60 45 25/.08);--ease:cubic-bezier(.32,.72,.24,1)}
+@media (prefers-color-scheme:dark){:root{--bg:#16140f;--surface:#201d17;--surface2:#2a261e;--ink:#f0ece2;--muted:#a39c8d;--faint:#6f6a61;--line:rgb(240 236 226/.1);--accent:#e05a35;--glass-bg:rgb(44 40 32/.55);--glass-border:rgb(255 255 255/.14);--glass-rim:rgb(255 255 255/.22);--glass-shadow:0 12px 32px rgb(0 0 0/.45),0 2px 8px rgb(0 0 0/.3)}}
+*{box-sizing:border-box}
+html,body{overflow-x:clip}
+body{margin:0;color:var(--ink);line-height:1.7;font-size:16px;font-variant-numeric:tabular-nums;
+ background:var(--bg);-webkit-font-smoothing:antialiased;
+ font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(560px 380px at 85% -5%,rgb(199 62 29/.10),transparent 65%),radial-gradient(640px 440px at -10% 30%,rgb(214 164 65/.10),transparent 65%)}
+@media (prefers-color-scheme:dark){body::before{background:radial-gradient(560px 380px at 85% -5%,rgb(224 90 53/.14),transparent 65%),radial-gradient(640px 440px at -10% 30%,rgb(214 164 65/.08),transparent 65%)}}
+.wrap{max-width:880px;margin:0 auto;padding:40px 24px 64px}
+h1{text-wrap:balance;font-size:36px;font-weight:600;letter-spacing:-.01em;margin:0;line-height:1.25}
+.lede{text-wrap:pretty;color:var(--muted);margin:16px 0 0;max-width:38em}
+h2{text-wrap:balance;font-size:22px;font-weight:600;letter-spacing:-.01em;margin:0 0 8px}
+h3{font-size:16px;margin:24px 0 8px}
+section{border-top:1px solid var(--line);padding:40px 0 8px;margin-top:40px;scroll-margin-top:88px}
+.sub{text-wrap:pretty;color:var(--muted);font-size:14px;margin:0 0 16px;max-width:40em}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:999px;background:var(--surface);cursor:pointer;
+ transition:transform .15s var(--ease),background .2s var(--ease);-webkit-tap-highlight-color:transparent}
+button:active{transform:scale(.97)}
+button.primary{color:#fff;border:0;font-weight:600;min-height:52px;padding:8px 24px;
+ background:rgb(199 62 29/.92);
+ backdrop-filter:blur(12px) saturate(160%);-webkit-backdrop-filter:blur(12px) saturate(160%);
+ box-shadow:0 10px 24px rgb(199 62 29/.28),inset 0 1px 0 rgb(255 255 255/.45),inset 0 -1px 0 rgb(0 0 0/.12)}
+@media (hover:hover){button:hover{background:var(--surface2)}button.primary:hover{background:rgb(199 62 29/.96)}nav.chips a:hover{color:var(--ink)}.legend button:hover{background:var(--surface2);color:var(--ink)}}
+@media (prefers-reduced-motion:reduce){button,nav.chips a,ol.plays li,.era{transition:none}button:active,nav.chips a:active{transform:none}}
+button:disabled{opacity:.45;cursor:default}button:disabled:active{transform:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=date]{min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.drop{border:1.5px dashed var(--faint);border-radius:28px;padding:24px;text-align:center;margin-top:24px;background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.drop.over{border-color:var(--accent)}
+.drop p{margin:0 0 16px;color:var(--muted);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.progress{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:16px 0 8px;display:none}
+.progress i{display:block;height:100%;background:var(--accent);width:0}
+.status{font-size:14px;color:var(--muted);min-height:1.7em}
+nav.chips{position:sticky;top:12px;z-index:5;display:flex;gap:4px;overflow-x:auto;padding:6px;margin:24px 0 0;
+ border-radius:28px;border:1px solid var(--glass-border);
+ background:var(--glass-bg);
+ backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);
+ box-shadow:var(--glass-shadow),inset 0 1px 0 var(--glass-rim),inset 0 -1px 0 rgb(255 255 255/.12);
+ scrollbar-width:none;overscroll-behavior-x:contain;scroll-padding-inline:16px}
+nav.chips::-webkit-scrollbar{display:none}
+nav.chips a{flex:0 0 auto;color:var(--muted);text-decoration:none;border-radius:22px;padding:8px 16px;font-size:14px;font-weight:500;min-height:44px;display:flex;align-items:center;
+ transition:background .2s var(--ease),color .2s var(--ease),transform .15s var(--ease);-webkit-tap-highlight-color:transparent}
+nav.chips a:active{background:rgb(255 255 255/.75);color:var(--ink);transform:scale(.96);
+ box-shadow:0 1px 4px rgb(60 45 25/.12),inset 0 1px 0 #fff}
+@media (prefers-color-scheme:dark){nav.chips a:active{background:rgb(255 255 255/.16);box-shadow:inset 0 1px 0 rgb(255 255 255/.2)}}
+@media (prefers-reduced-transparency:reduce){
+ nav.chips,button.primary{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}
+ button.primary{background:var(--accent)}}
+@supports not (backdrop-filter:blur(1px)){nav.chips{background:var(--surface)}}
+.stats{display:flex;flex-wrap:wrap;gap:8px 32px;margin:16px 0}
+.stats div b{font-size:24px;display:block;line-height:1.3}
+.stats div span{font-size:12px;color:var(--muted)}
+ol.plays{list-style:none;margin:16px 0;padding:0}
+ol.plays li{display:grid;grid-template-columns:56px 1fr auto;gap:16px;padding:8px 0;border-bottom:1px solid var(--line);align-items:baseline;border-radius:12px;transition:background .15s var(--ease)}
+ol.plays li:active{background:var(--surface2)}
+ol.plays time{color:var(--muted);font-variant-numeric:tabular-nums;font-size:14px}
+ol.plays li>span{min-width:0;overflow-wrap:break-word}
+ol.plays .t{font-weight:600}
+ol.plays .a{color:var(--muted);font-size:14px}
+ol.plays .d{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;text-align:right}
+.skipmark{color:var(--muted);font-size:12px;background:var(--surface2);border-radius:999px;padding:2px 8px;margin-left:8px;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:16px 0}
+th,td{padding:8px 8px 8px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px}
+th:last-child,td:last-child{padding-right:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{height:8px;background:var(--line);border-radius:4px;min-width:64px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+.era{padding:16px 0;border-bottom:1px solid var(--line);border-radius:12px;scroll-margin-top:96px;transition:background .2s var(--ease)}
+.era.flash{background:rgb(199 62 29/.08)}
+.era .dot{width:12px;height:12px;display:inline-block;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.era b{font-size:18px}
+.era .when{color:var(--muted);font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--muted);margin:8px 0}
+.legend i{width:12px;height:12px;display:inline-block;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.legend button{min-height:44px;padding:4px 12px;border:0;background:transparent;color:var(--muted);font-size:13px;border-radius:999px}
+.empty{color:var(--muted);font-size:14px;background:var(--surface2);border-radius:20px;padding:16px}
+.today{margin-top:24px;background:var(--surface);border-radius:28px;padding:24px;box-shadow:0 1px 2px rgb(60 45 25/.05),0 12px 32px rgb(60 45 25/.07)}
+.today .kind{color:var(--accent);font-size:13px;font-weight:600;margin:0 0 8px}
+.today .main{font-size:26px;font-weight:600;letter-spacing:-.01em;line-height:1.4;margin:0}
+.today .sub2{color:var(--muted);font-size:14px;margin:8px 0 0}
+.today .row{margin-top:16px}
+@media (prefers-color-scheme:dark){.today{box-shadow:0 1px 2px rgb(0 0 0/.3),0 12px 32px rgb(0 0 0/.35)}}
+.note{font-size:13px;color:var(--muted)}
+svg text{fill:var(--muted);font-size:11px}
+footer{margin-top:40px;border-top:1px solid var(--line);padding-top:16px;color:var(--muted);font-size:12px}
+@media(max-width:560px){.wrap{padding:24px 16px 48px}h1{font-size:30px}ol.plays li{grid-template-columns:48px 1fr;gap:8px}ol.plays .d{display:none}}
+
+.wrap{padding-bottom:128px}
+.panel[hidden]{display:none}
+.dock{position:fixed;left:16px;right:16px;margin-inline:auto;width:fit-content;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;display:flex;gap:4px;padding:6px;border-radius:999px;max-width:calc(100vw - 32px);background:var(--glass-bg);border:1px solid var(--glass-border);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);box-shadow:var(--glass-shadow),inset 0 1px 0 var(--glass-rim),inset 0 -1px 0 rgb(255 255 255/.12)}
+.dock button{border:0;background:transparent;color:var(--muted);font-weight:500;padding:8px 16px;white-space:nowrap}
+.dock button[aria-pressed=true]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgb(60 45 25/.14),inset 0 1px 0 rgb(255 255 255/.7)}
+@media (prefers-reduced-transparency:reduce){.dock{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}}
+@supports not (backdrop-filter:blur(1px)){.dock{background:var(--surface)}}
+.seg{display:inline-flex;padding:3px;border-radius:999px;gap:2px;background:var(--surface2);flex-wrap:wrap}
+.seg button{border:0;background:transparent;color:var(--muted);font-weight:500;padding:4px 16px}
+.seg button[aria-pressed=true]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgb(60 45 25/.14)}
+.controls{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;margin:16px 0}
+label.check{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer;font-size:14px}
+label.check input{width:20px;height:20px;accent-color:var(--accent)}
+input[type=text],select,textarea{font:inherit;color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 16px;min-height:44px;font-size:16px}
+textarea{width:100%;line-height:1.6;resize:vertical;overscroll-behavior:contain}
+ul.artists{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:20px}
+ul.artists li{border-bottom:1px solid var(--line)}
+ul.artists li:last-child{border-bottom:0}
+button.artist{display:grid;grid-template-columns:1fr auto;gap:8px 16px;width:100%;text-align:left;border:0;border-radius:0;background:transparent;padding:16px}
+button.artist:active{transform:none;background:var(--surface2)}
+.artist .name{font-size:17px;font-weight:600}
+.artist .meta{font-size:13px;color:var(--muted)}
+.artist .rate{font-size:24px;font-weight:600;text-align:right;line-height:1.3}
+.ratebar{grid-column:1/-1;height:6px;border-radius:999px;background:var(--surface2);overflow:hidden}
+.ratebar i{display:block;height:100%;width:100%;background:rgb(28 26 23/.32);border-radius:999px;transform:scaleX(0);transform-origin:left;transition:transform .4s var(--ease)}
+@media (prefers-color-scheme:dark){.ratebar i{background:rgb(240 236 226/.38)}}
+.ratebar.full i{background:#406050}
+.detailbar{height:8px;margin:8px 0 16px}
+.detailbar i{background:var(--accent)}
+.big{font-size:48px;font-weight:600;line-height:1.15;letter-spacing:-.02em;margin:16px 0 0}
+.big small{font-size:16px;color:var(--muted);font-weight:400}
+ul.tracks{list-style:none;margin:0;padding:8px 16px;background:var(--surface);border:1px solid var(--line);border-radius:20px}
+ul.tracks li{display:grid;grid-template-columns:1fr auto;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+ul.tracks li:last-child{border-bottom:0}
+ul.tracks .alb{color:var(--muted);font-size:12px}
+ul.tracks .plays{color:var(--muted);font-size:13px;white-space:nowrap}
+.cands{display:flex;flex-direction:column;gap:8px;margin:16px 0}
+.cands button{text-align:left;border-radius:16px;padding:12px 16px}
+details{margin-top:24px;border-top:1px solid var(--line);padding-top:16px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.rankbar{height:6px;background:var(--surface2);border-radius:3px;overflow:hidden;min-width:64px}
+.rankbar i{display:block;height:100%;background:var(--muted);opacity:.55}
+.rankbar i.top{background:var(--accent);opacity:1}
+@media(max-width:560px){.dock button{padding:8px 10px;font-size:14px}.big{font-size:40px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>Spotify統計</h1>
+<p class="lede">Spotifyの再生履歴を1回読み込むだけで、ランキング、聴取考古学、全曲制覇率の3つの見方ができます。履歴ファイルはこの端末の外へ送信されません。</p>
+</header>
+
+<div class="panel" id="panel-stats">
+<section style="border-top:0;margin-top:24px;padding-top:0">
+<h2>ランキング</h2>
+<p class="sub">期間を選ぶと、その期間の曲・アーティスト・アルバムの順位と、月別・時間帯・曜日ごとの再生時間が出ます。</p>
+<div class="controls">
+<div class="seg" role="group" aria-label="期間" id="periodSeg">
+<button type="button" data-period="all" aria-pressed="true">全期間</button>
+<button type="button" data-period="year" aria-pressed="false">直近1年</button>
+<button type="button" data-period="half" aria-pressed="false">直近6か月</button>
+<button type="button" data-period="month" aria-pressed="false">直近30日</button>
+</div>
+<label for="yearSel">年別</label>
+<select id="yearSel"><option value="">年を選ぶ</option></select>
+</div>
+<div id="statsOut"><p class="empty">データタブで履歴を読み込むと、ここにランキングが並びます。</p></div>
+</section>
+</div>
+<div class="panel" id="panel-arch" hidden>
+<div id="todayOut"></div>
+<nav class="chips" aria-label="目次">
+<a href="#day">あの日</a><a href="#eras">時代区分</a><a href="#buried">埋もれた名曲</a>
+<a href="#comeback">離脱と復帰</a><a href="#skip">スキップ法医学</a><a href="#anniv">初聴取記念日</a><a href="#card">共有カード</a>
+</nav>
+
+<section id="day">
+<h2>あの日、何を聴いていたか</h2>
+<p class="sub">日付を選ぶと、その日の再生を時刻順に再現します。時刻はこの端末のタイムゾーンです。</p>
+<div class="row">
+<input type="date" id="dateInput" aria-label="日付">
+<button id="y1Btn" type="button">1年前の今日</button>
+<button id="y3Btn" type="button">3年前の今日</button>
+<button id="randBtn" type="button">ランダムな日</button>
+</div>
+<div id="dayOut"><p class="empty">データタブで履歴を読み込むと、ここにその日の再生が並びます。</p></div>
+</section>
+
+<section id="eras">
+<h2>時代区分</h2>
+<p class="sub">月ごとに最も長く聴いたアーティストを帯で並べ、支配者が替わる境目を「時代」として区切ります。</p>
+<div id="eraOut"><p class="empty">月ごとの最多アーティストの帯と、時代の境目がここに並びます。</p></div>
+</section>
+
+<section id="buried">
+<h2>埋もれた名曲</h2>
+<p class="sub">過去によく聴いたのに、履歴の最新日から1年以上聴いていない曲です。</p>
+<div id="buriedOut"><p class="empty">8回以上聴いて1年以上空いた曲が、ここに並びます。</p></div>
+</section>
+
+<section id="comeback">
+<h2>離脱と復帰</h2>
+<p class="sub">よく聴いていた時期のあと半年以上空白があり、また聴くようになったアーティストです。</p>
+<div id="comebackOut"><p class="empty">半年以上の空白から戻ってきたアーティストが、ここに並びます。</p></div>
+</section>
+
+<section id="skip">
+<h2>スキップ法医学</h2>
+<p class="sub">どの曲を、どれくらいの割合で、何秒で飛ばしているか。曲の長さは履歴にないため、位置は秒数で示します。</p>
+<div id="skipOut"><p class="empty">終わり方の内訳と、飛ばされがちな曲がここに並びます。</p></div>
+</section>
+
+<section id="anniv">
+<h2>初聴取記念日</h2>
+<p class="sub">今日が、初めて聴いた日からちょうど何年かに当たる曲です。直近7日以内の記念日も添えます。</p>
+<div id="annivOut"><p class="empty">今日から7日以内の初聴取記念日が、ここに並びます。</p></div>
+</section>
+
+<section id="card">
+<h2>共有カード</h2>
+<p class="sub">今日の掘り起こし（記念日・埋もれた名曲・あの日の一曲）を1枚の画像にします。</p>
+<div class="row"><button id="cardBtn" type="button">カード画像を作る</button></div>
+<p class="status" id="cardStatus"></p>
+<div id="cardOut"></div>
+</section>
+
+</div>
+<div class="panel" id="panel-disco" hidden>
+
+<div class="controls">
+<label for="disco-threshold">「聴いた」の基準</label>
+<select id="disco-threshold">
+<option value="0">少しでも再生したら</option>
+<option value="30000" selected>30秒以上再生したら</option>
+<option value="60000">1分以上再生したら</option>
+</select>
+</div>
+<p class="note">制覇率はApple Music（日本）のカタログが基準なので、Spotifyにしかない曲・Apple Musicにしかない曲の分だけずれます。カタログ取得のときだけ、アーティスト名をAppleのiTunes Search APIへ送ります。</p>
+<section style="border-top:0;margin-top:24px;padding-top:0">
+<h2>アーティストごとの制覇率</h2>
+<p class="sub" id="disco-listSub">行を選ぶと詳細と未聴曲が出ます。取得したカタログはこの端末に保存され、再取得は手動です。</p>
+<div class="controls">
+<label class="check"><input type="checkbox" id="disco-mergeToggle" checked>バージョン違い（Live / Remaster / Acoustic等）を同一曲とみなす</label>
+</div>
+<div class="controls">
+<label for="sortSel">並び順</label>
+<select id="disco-sortSel">
+<option value="default">登録順</option>
+<option value="rateDesc">制覇率が高い順</option>
+<option value="rateAsc">制覇率が低い順</option>
+<option value="unheardDesc">未聴曲が多い順</option>
+</select>
+</div>
+<ul class="artists" id="disco-artistList"></ul>
+<form id="disco-addForm" class="row" style="margin-top:24px">
+<input type="text" id="disco-addName" placeholder="例: ヨルシカ" aria-label="追加するアーティスト名" style="flex:1;min-width:180px">
+<button type="submit">アーティストを追加</button>
+</form>
+</section>
+
+<section id="disco-detail" class="detail" hidden>
+<div class="row spread">
+<h2 id="disco-dName" style="margin:0"></h2>
+<button class="ghost small" id="disco-dClose" type="button">詳細を閉じる</button>
+</div>
+<p class="big"><span id="disco-dRate">—</span> <small id="disco-dCounts"></small></p>
+<div class="bar detailbar" id="disco-dBar" aria-hidden="true"><i></i></div>
+<p class="status" id="disco-dStatus" role="status"></p>
+
+<h3>カタログ</h3>
+<div class="row">
+<button class="primary" id="disco-fetchBtn" type="button">カタログを取得</button>
+<select id="disco-fetchMode" aria-label="取得範囲">
+<option value="standard" selected>標準（アルバム＋人気曲）</option>
+<option value="full">完全（シングル含む全作品）</option>
+</select>
+<button id="disco-cancelBtn" type="button" hidden>取得を中止</button>
+</div>
+<p class="note">標準はアルバム（4曲以上）と人気曲200曲、完全はシングルのカップリングまで含めます。完全は作品数だけ通信するので時間がかかります。取得済みの場合は再取得になります。</p>
+<div class="progress" id="disco-fetchProgress"><i></i></div>
+<div class="cands" id="disco-cands"></div>
+
+<details>
+<summary>曲名リストを手で貼る</summary>
+<p class="sub" style="margin-top:8px">1行1曲。「曲名 / アルバム名」の形でも構いません。貼った内容がカタログになります。</p>
+<textarea id="disco-manualText" rows="8" placeholder="曲名1&#10;曲名2 / アルバム名"></textarea>
+<div class="row" style="margin-top:8px">
+<button id="disco-manualBtn" type="button">このリストをカタログにする</button>
+</div>
+</details>
+
+<h3>曲の一覧</h3>
+<div class="row" style="gap:8px 16px">
+<div class="seg" role="group" aria-label="表示切替">
+<button type="button" data-tab="unheard" aria-pressed="true">未聴</button>
+<button type="button" data-tab="heard" aria-pressed="false">聴いた</button>
+<button type="button" data-tab="albums" aria-pressed="false">アルバム別</button>
+</div>
+<label for="trackSort" class="small" style="color:var(--muted);font-size:14px">並び順</label>
+<select id="disco-trackSort" aria-label="曲の並び順">
+<option value="catalog">カタログ順</option>
+<option value="album">アルバム順</option>
+<option value="year">発売年順</option>
+<option value="title">曲名順</option>
+</select>
+</div>
+<div id="disco-tabBody" style="margin-top:16px"></div>
+<div class="row" style="margin-top:16px">
+<button id="disco-exportTxt" type="button">未聴曲をテキストで保存</button>
+<button id="disco-exportCsv" type="button">未聴曲をCSVで保存</button>
+<button id="disco-copyUnheard" type="button">未聴曲をコピー</button>
+</div>
+
+<details>
+<summary>このアーティストの管理</summary>
+<div class="row" style="margin-top:8px">
+<button id="disco-resetCatalog" type="button">カタログを消す</button>
+<button id="disco-removeArtist" type="button">このアーティストを削除</button>
+</div>
+</details>
+</section>
+
+</div>
+
+<div class="panel" id="panel-data" hidden>
+<section style="border-top:0;margin-top:24px;padding-top:0">
+<h2>再生履歴</h2>
+<p class="sub">読み込みはここ1箇所だけです。統計・考古学・制覇率が同じ集計を共有します。集計だけをこのブラウザのIndexedDBに保存し、生の履歴は保持しません。外部へ送信することもありません。</p>
+<div class="drop" id="drop">
+<p>Extended Streaming History のZIP、または Streaming_History_Audio_*.json をここへ。<br>1ファイルずつ少しずつ読み、集計だけを残します。大きな履歴でも固まりにくい作りです。</p>
+<div class="row" style="justify-content:center">
+<button class="primary" id="pickBtn" type="button">ファイルを選ぶ</button>
+<button id="demoBtn" type="button">デモデータで試す</button>
+<button id="clearBtn" type="button" hidden>保存した集計を消す</button>
+</div>
+<input type="file" id="fileInput" accept=".zip,.json,application/zip,application/json" multiple hidden>
+<div class="progress" id="progress"><i></i></div>
+<p class="status" id="status" role="status"></p>
+</div>
+<div class="stats" id="metaStats" hidden></div>
+
+
+
+</section>
+</div>
+<footer>Spotify統計 — 集計はこのブラウザのIndexedDBに保存され、再訪時に再読み込みは不要です。生の履歴は保存しません。集計はこのブラウザのIndexedDBに保存され、再訪時に再読み込みは不要です。生の履歴は保存しません。</footer>
+</div>
+
+<nav class="dock" aria-label="タブ">
+<button type="button" data-tab="stats" aria-pressed="true">統計</button>
+<button type="button" data-tab="arch" aria-pressed="false">考古学</button>
+<button type="button" data-tab="disco" aria-pressed="false">制覇率</button>
+<button type="button" data-tab="data" aria-pressed="false">データ</button>
+</nav>
+
+<script>
+"use strict";
+/*CORE_START*/
+function pad2(n){return String(n).padStart(2,"0")}
+function dateKeyOf(d){return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate())}
+function monthKeyOf(d){return d.getFullYear()+"-"+pad2(d.getMonth()+1)}
+function createBuilder(){
+  return {trackMap:new Map(),artistMap:new Map(),tracks:[],artists:[],months:{},days:{},reasons:{},
+    total:0,skippedEntries:0,firstTs:Infinity,lastTs:-Infinity};
+}
+function addEntry(b,e){
+  if(!e||!e.ts)return false;
+  var name=e.master_metadata_track_name, artist=e.master_metadata_album_artist_name;
+  if(!name||!artist)return false;
+  var d=new Date(e.ts); var ts=d.getTime();
+  if(!isFinite(ts))return false;
+  var ms=Math.max(0,Number(e.ms_played)||0);
+  var key=name+"\u0001"+artist;
+  var ti=b.trackMap.get(key);
+  if(ti===undefined){
+    ti=b.tracks.length; b.trackMap.set(key,ti);
+    b.tracks.push({t:name,a:artist,al:e.master_metadata_album_album_name||"",n:0,ms:0,maxMs:0,first:ts,last:ts,sk:0,skMs:0,shN:0,shSk:0,reasons:{}});
+  }
+  var tr=b.tracks[ti];
+  var ai=b.artistMap.get(artist);
+  if(ai===undefined){
+    ai=b.artists.length; b.artistMap.set(artist,ai);
+    b.artists.push({name:artist,n:0,ms:0,first:ts,last:ts,months:{}});
+  }
+  var ar=b.artists[ai];
+  var skipped=e.skipped===true||e.reason_end==="fwdbtn";
+  tr.n++; tr.ms+=ms; if(ms>tr.maxMs)tr.maxMs=ms; if(!tr.al&&e.master_metadata_album_album_name)tr.al=e.master_metadata_album_album_name; if(ts<tr.first)tr.first=ts; if(ts>tr.last)tr.last=ts;
+  if(skipped){tr.sk++; tr.skMs+=ms;}
+  if(e.shuffle===true){tr.shN++; if(skipped)tr.shSk++;}
+  if(e.reason_end){tr.reasons[e.reason_end]=(tr.reasons[e.reason_end]||0)+1;
+    b.reasons[e.reason_end]=(b.reasons[e.reason_end]||0)+1;}
+  ar.n++; ar.ms+=ms; if(ts<ar.first)ar.first=ts; if(ts>ar.last)ar.last=ts;
+  var mk=monthKeyOf(d);
+  ar.months[mk]=(ar.months[mk]||0)+ms;
+  var mo=b.months[mk]||(b.months[mk]={ms:0,n:0,by:{}});
+  mo.ms+=ms; mo.n++; mo.by[ai]=(mo.by[ai]||0)+ms;
+  var dk=dateKeyOf(d);
+  var day=b.days[dk]||(b.days[dk]=[]);
+  day.push([d.getHours()*60+d.getMinutes(),ti,ms,skipped?1:0]);
+  b.total++; if(ts<b.firstTs)b.firstTs=ts; if(ts>b.lastTs)b.lastTs=ts;
+  return true;
+}
+function finalizeBuilder(b,source){
+  Object.keys(b.days).forEach(function(k){b.days[k].sort(function(x,y){return x[0]-y[0]})});
+  return {v:1,source:source||"",importedAt:Date.now(),total:b.total,
+    firstTs:b.firstTs===Infinity?0:b.firstTs,lastTs:b.lastTs===-Infinity?0:b.lastTs,
+    tracks:b.tracks,artists:b.artists,months:b.months,days:b.days,reasons:b.reasons};
+}
+function monthList(agg){return Object.keys(agg.months).sort()}
+function dominantOfMonth(agg,mk){
+  var by=agg.months[mk].by,best=-1,bestMs=-1;
+  Object.keys(by).forEach(function(k){if(by[k]>bestMs){bestMs=by[k];best=Number(k)}});
+  return best;
+}
+function computeEras(agg){
+  var months=monthList(agg),eras=[];
+  months.forEach(function(mk){
+    var dom=dominantOfMonth(agg,mk);
+    var last=eras[eras.length-1];
+    if(last&&last.artistIdx===dom&&last.endMonth===prevMonth(mk)){
+      last.endMonth=mk; last.months.push(mk); last.ms+=agg.months[mk].ms; last.n+=agg.months[mk].n;
+    }else{
+      eras.push({artistIdx:dom,artist:agg.artists[dom].name,startMonth:mk,endMonth:mk,
+        months:[mk],ms:agg.months[mk].ms,n:agg.months[mk].n});
+    }
+  });
+  // 1か月だけの時代は前後の長い方へ吸収して、帯のノイズを減らす
+  var merged=true;
+  while(merged&&eras.length>2){
+    merged=false;
+    for(var i=0;i<eras.length;i++){
+      if(eras[i].months.length===1){
+        var prev=eras[i-1],next=eras[i+1];
+        var target=(prev&&next)?(prev.months.length>=next.months.length?prev:next):(prev||next);
+        if(target){
+          target.months=target.months.concat(eras[i].months).sort();
+          target.startMonth=target.months[0]; target.endMonth=target.months[target.months.length-1];
+          target.ms+=eras[i].ms; target.n+=eras[i].n;
+          eras.splice(i,1); merged=true; break;
+        }
+      }
+    }
+  }
+  eras.forEach(function(er){
+    er.name=er.artist+"の時代";
+    er.hours=er.ms/3600000;
+  });
+  return eras;
+}
+function prevMonth(mk){
+  var y=Number(mk.slice(0,4)),m=Number(mk.slice(5,7))-1;
+  if(m===0){y--;m=12}
+  return y+"-"+pad2(m);
+}
+function buriedTracks(agg,opts){
+  opts=opts||{};
+  var minPlays=opts.minPlays||8, gapDays=opts.gapDays||365, limit=opts.limit||30;
+  var ref=agg.lastTs, out=[];
+  agg.tracks.forEach(function(tr){
+    var gap=(ref-tr.last)/86400000;
+    if(tr.n>=minPlays&&gap>=gapDays){
+      out.push({t:tr.t,a:tr.a,n:tr.n,ms:tr.ms,first:tr.first,last:tr.last,gapDays:Math.floor(gap)});
+    }
+  });
+  out.sort(function(x,y){return y.n-x.n||y.ms-x.ms});
+  return out.slice(0,limit);
+}
+function comebackArtists(agg,opts){
+  opts=opts||{};
+  var minGap=opts.minGapMonths||6, out=[];
+  var months=monthList(agg);
+  if(!months.length)return out;
+  agg.artists.forEach(function(ar){
+    var active=Object.keys(ar.months).filter(function(mk){return ar.months[mk]>0}).sort();
+    if(active.length<2)return;
+    var best=null;
+    for(var i=1;i<active.length;i++){
+      var gap=monthDiff(active[i-1],active[i])-1;
+      if(gap>=minGap){
+        var beforeMs=0,afterMs=0;
+        active.forEach(function(mk){if(mk<active[i])beforeMs+=ar.months[mk];else afterMs+=ar.months[mk]});
+        if(beforeMs>=3600000&&afterMs>=1800000){
+          if(!best||gap>best.gapMonths)best={artist:ar.name,gapMonths:gap,
+            lastBefore:active[i-1],returned:active[i],beforeHours:beforeMs/3600000,afterHours:afterMs/3600000,
+            first:ar.first,last:ar.last,n:ar.n};
+        }
+      }
+    }
+    if(best)out.push(best);
+  });
+  out.sort(function(x,y){return y.beforeHours-x.beforeHours});
+  return out.slice(0,opts.limit||20);
+}
+function monthDiff(a,b){
+  return (Number(b.slice(0,4))-Number(a.slice(0,4)))*12+(Number(b.slice(5,7))-Number(a.slice(5,7)));
+}
+function skipStats(agg,opts){
+  opts=opts||{};
+  var minPlays=opts.minPlays||10, rows=[];
+  agg.tracks.forEach(function(tr){
+    if(tr.n<minPlays)return;
+    var rate=tr.sk/tr.n;
+    rows.push({t:tr.t,a:tr.a,n:tr.n,sk:tr.sk,rate:rate,
+      avgSkipSec:tr.sk?tr.skMs/tr.sk/1000:null,
+      shuffleRate:tr.shN>=5?tr.shSk/tr.shN:null,
+      nonShuffleRate:(tr.n-tr.shN)>=5?(tr.sk-tr.shSk)/(tr.n-tr.shN):null,
+      reasons:tr.reasons});
+  });
+  var byRate=rows.slice().sort(function(x,y){return y.rate-x.rate||y.n-x.n}).slice(0,15);
+  var lovedButSkipped=rows.filter(function(r){return r.rate>=0.35})
+    .sort(function(x,y){return y.n-x.n}).slice(0,15);
+  var introCut=rows.filter(function(r){return r.avgSkipSec!==null&&r.avgSkipSec<=15&&r.rate>=0.3})
+    .sort(function(x,y){return y.rate-x.rate}).slice(0,15);
+  var shuffleOnly=rows.filter(function(r){
+      return r.shuffleRate!==null&&r.nonShuffleRate!==null&&r.shuffleRate-r.nonShuffleRate>=0.3;})
+    .sort(function(x,y){return (y.shuffleRate-y.nonShuffleRate)-(x.shuffleRate-x.nonShuffleRate)}).slice(0,15);
+  var totalReasons=Object.keys(agg.reasons).reduce(function(s,k){return s+agg.reasons[k]},0);
+  var reasonRows=Object.keys(agg.reasons).map(function(k){
+    return {reason:k,n:agg.reasons[k],pct:totalReasons?agg.reasons[k]/totalReasons*100:0};
+  }).sort(function(x,y){return y.n-x.n});
+  return {byRate:byRate,lovedButSkipped:lovedButSkipped,introCut:introCut,shuffleOnly:shuffleOnly,reasonRows:reasonRows};
+}
+function anniversaries(agg,today,windowDays){
+  today=today||new Date(); windowDays=windowDays==null?7:windowDays;
+  var out=[];
+  agg.tracks.forEach(function(tr){
+    var f=new Date(tr.first);
+    var years=today.getFullYear()-f.getFullYear();
+    if(years<1)return;
+    var thisYear=new Date(today.getFullYear(),f.getMonth(),f.getDate());
+    var diffDays=Math.round((stripDay(thisYear)-stripDay(today))/86400000);
+    if(Math.abs(diffDays)<=windowDays){
+      out.push({t:tr.t,a:tr.a,n:tr.n,first:tr.first,years:years,diffDays:diffDays});
+    }
+  });
+  out.sort(function(x,y){return Math.abs(x.diffDays)-Math.abs(y.diffDays)||y.n-x.n});
+  return out;
+}
+function stripDay(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()}
+function daySummary(agg,dk){
+  var plays=(agg.days[dk]||[]).map(function(p){
+    var tr=agg.tracks[p[1]];
+    return {minute:p[0],t:tr.t,a:tr.a,ms:p[2],skipped:p[3]===1};
+  });
+  var totalMs=plays.reduce(function(s,p){return s+p.ms},0);
+  var byArtist={};
+  plays.forEach(function(p){byArtist[p.a]=(byArtist[p.a]||0)+p.ms});
+  var topArtist=null,topMs=-1;
+  Object.keys(byArtist).forEach(function(k){if(byArtist[k]>topMs){topMs=byArtist[k];topArtist=k}});
+  var longest=plays.slice().sort(function(x,y){return y.ms-x.ms})[0]||null;
+  return {date:dk,plays:plays,totalMs:totalMs,topArtist:topArtist,longest:longest};
+}
+/*CORE_END*/
+</script>
+<script>
+"use strict";
+var agg=null;
+var $=function(id){return document.getElementById(id)};
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function fmtDate(ts){var d=new Date(ts);return d.getFullYear()+"年"+(d.getMonth()+1)+"月"+d.getDate()+"日"}
+function fmtMonth(mk){return mk.slice(0,4)+"年"+Number(mk.slice(5,7))+"月"}
+function fmtHours(ms){var h=ms/3600000;return h>=100?Math.round(h).toLocaleString()+"時間":h.toFixed(1)+"時間"}
+function fmtDur(ms){var s=Math.round(ms/1000);if(s<60)return s+"秒";var m=Math.floor(s/60);return m+"分"+pad2(s%60)+"秒"}
+function setStatus(t){$("status").textContent=t}
+
+/* ---------- IndexedDB ---------- */
+function idb(){return new Promise(function(res,rej){
+  var r=indexedDB.open("temporary-archaeology",1);
+  r.onupgradeneeded=function(){r.result.createObjectStore("kv")};
+  r.onsuccess=function(){res(r.result)}; r.onerror=function(){rej(r.error)};
+})}
+function idbSet(v){return idb().then(function(db){return new Promise(function(res,rej){
+  var tx=db.transaction("kv","readwrite");tx.objectStore("kv").put(v,"agg");
+  tx.oncomplete=res;tx.onerror=function(){rej(tx.error)};})})}
+function idbGet(){return idb().then(function(db){return new Promise(function(res,rej){
+  var rq=db.transaction("kv").objectStore("kv").get("agg");
+  rq.onsuccess=function(){res(rq.result||null)};rq.onerror=function(){rej(rq.error)};})})}
+function idbClear(){return idb().then(function(db){return new Promise(function(res,rej){
+  var tx=db.transaction("kv","readwrite");tx.objectStore("kv").delete("agg");
+  tx.oncomplete=res;tx.onerror=function(){rej(tx.error)};})})}
+
+/* ---------- ストリーミングJSONパーサ ----------
+   トップレベル配列の要素オブジェクトを1つずつ切り出して処理する。
+   ファイル全体を文字列化しないので、大きな履歴でもメモリが膨らまない。 */
+async function streamJsonEntries(readable,onBatch){
+  var reader=readable.getReader(),dec=new TextDecoder();
+  var buf="",scanPos=0,depth=0,inStr=false,escNext=false,objStart=-1,count=0,batch=[];
+  function scan(text){
+    buf+=text;
+    while(scanPos<buf.length){
+      var c=buf[scanPos];
+      if(objStart<0){
+        if(c==="{"){objStart=scanPos;depth=1;inStr=false;escNext=false}
+        scanPos++; continue;
+      }
+      if(inStr){
+        if(escNext)escNext=false;
+        else if(c==="\\")escNext=true;
+        else if(c==='"')inStr=false;
+      }else{
+        if(c==='"')inStr=true;
+        else if(c==="{"||c==="[")depth++;
+        else if(c==="}"||c==="]"){
+          depth--;
+          if(depth===0){
+            var raw=buf.slice(objStart,scanPos+1);
+            try{batch.push(JSON.parse(raw));count++}catch(e){}
+            buf=buf.slice(scanPos+1); objStart=-1; scanPos=0; continue;
+          }
+        }
+      }
+      scanPos++;
+    }
+    if(objStart>0){buf=buf.slice(objStart);scanPos-=objStart;objStart=0}
+    else if(objStart<0){buf="";scanPos=0}
+  }
+  while(true){
+    var r=await reader.read();
+    if(r.done)break;
+    scan(dec.decode(r.value,{stream:true}));
+    if(batch.length>=2000){await onBatch(batch,count);batch=[]}
+  }
+  scan(dec.decode());
+  if(batch.length)await onBatch(batch,count);
+  return count;
+}
+
+/* ---------- ZIPパーサ(自前) ---------- */
+async function zipEntries(file){
+  var tailSize=Math.min(file.size,65557+22);
+  var tail=new Uint8Array(await file.slice(file.size-tailSize).arrayBuffer());
+  var dv=new DataView(tail.buffer,tail.byteOffset,tail.byteLength);
+  var eocd=-1;
+  for(var i=tail.length-22;i>=0;i--){if(dv.getUint32(i,true)===0x06054b50){eocd=i;break}}
+  if(eocd<0)throw new Error("ZIPとして読めませんでした");
+  var cdCount=dv.getUint16(eocd+10,true);
+  var cdSize=dv.getUint32(eocd+12,true);
+  var cdOff=dv.getUint32(eocd+16,true);
+  if(cdOff===0xffffffff||cdSize===0xffffffff)throw new Error("ZIP64形式には未対応です。JSONを直接選んでください");
+  var cd=new Uint8Array(await file.slice(cdOff,cdOff+cdSize).arrayBuffer());
+  var cdv=new DataView(cd.buffer,cd.byteOffset,cd.byteLength);
+  var entries=[],pos=0,dec=new TextDecoder();
+  for(var n=0;n<cdCount&&pos+46<=cd.length;n++){
+    if(cdv.getUint32(pos,true)!==0x02014b50)break;
+    var method=cdv.getUint16(pos+10,true);
+    var compSize=cdv.getUint32(pos+20,true);
+    var nameLen=cdv.getUint16(pos+28,true);
+    var extraLen=cdv.getUint16(pos+30,true);
+    var commentLen=cdv.getUint16(pos+32,true);
+    var localOff=cdv.getUint32(pos+42,true);
+    var name=dec.decode(cd.slice(pos+46,pos+46+nameLen));
+    entries.push({name:name,method:method,compSize:compSize,localOff:localOff});
+    pos+=46+nameLen+extraLen+commentLen;
+  }
+  return entries;
+}
+async function zipEntryStream(file,entry){
+  var head=new Uint8Array(await file.slice(entry.localOff,entry.localOff+30).arrayBuffer());
+  var dv=new DataView(head.buffer,head.byteOffset,head.byteLength);
+  if(dv.getUint32(0,true)!==0x04034b50)throw new Error("ZIPの内部構造が壊れています: "+entry.name);
+  var nameLen=dv.getUint16(26,true),extraLen=dv.getUint16(28,true);
+  var dataStart=entry.localOff+30+nameLen+extraLen;
+  var blob=file.slice(dataStart,dataStart+entry.compSize);
+  if(entry.method===0)return blob.stream();
+  if(entry.method===8){
+    if(typeof DecompressionStream==="undefined")
+      throw new Error("このブラウザはZIP展開(DecompressionStream)に対応していません。JSONを直接選んでください");
+    return blob.stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  }
+  throw new Error("未対応の圧縮方式です: "+entry.name);
+}
+
+async function importFiles(files){
+  var builder=createBuilder(),processed=0,fileCount=0;
+  $("progress").style.display="block";
+  var bar=$("progress").firstElementChild;
+  async function handleStream(stream,label){
+    fileCount++;
+    await streamJsonEntries(stream,async function(batch,count){
+      for(var i=0;i<batch.length;i++)if(addEntry(builder,batch[i]))processed++;
+      setStatus(label+" を読み込み中… "+processed.toLocaleString()+"件");
+      bar.style.width=Math.min(95,processed/1500)+"%";
+      await new Promise(function(r){setTimeout(r,0)});
+    });
+  }
+  try{
+    for(var f=0;f<files.length;f++){
+      var file=files[f];
+      if(/\.zip$/i.test(file.name)){
+        var entries=await zipEntries(file);
+        var targets=entries.filter(function(e){return /Streaming_History_Audio.*\.json$/i.test(e.name)});
+        if(!targets.length)targets=entries.filter(function(e){return /\.json$/i.test(e.name)&&!/video/i.test(e.name)});
+        if(!targets.length)throw new Error(file.name+" の中に再生履歴JSONが見つかりませんでした");
+        targets.sort(function(a,b){return a.name<b.name?-1:1});
+        for(var t=0;t<targets.length;t++){
+          setStatus(targets[t].name.split("/").pop()+" を読み込み中…");
+          await handleStream(await zipEntryStream(file,targets[t]),targets[t].name.split("/").pop());
+        }
+      }else if(/\.json$/i.test(file.name)){
+        await handleStream(file.stream(),file.name);
+      }else{
+        throw new Error("対応していないファイルです: "+file.name);
+      }
+    }
+    if(!builder.total)throw new Error("再生履歴として読める記録がありませんでした。Extended Streaming History のファイルか確認してください");
+    agg=finalizeBuilder(builder,files.map(function(x){return x.name}).join(", "));
+    bar.style.width="100%";
+    setStatus(processed.toLocaleString()+"件を読み込み、集計だけを保存しました。生の履歴は保持していません。");
+    try{await idbSet(agg)}catch(e){setStatus(processed.toLocaleString()+"件を読み込みました。ただし保存に失敗したため、再訪時は再読み込みが必要です。")}
+    renderAll();
+  }catch(err){
+    setStatus("読み込みに失敗しました: "+err.message);
+  }finally{
+    setTimeout(function(){$("progress").style.display="none";bar.style.width="0"},600);
+  }
+}
+
+</script>
+<script>
+"use strict";
+var ERA_COLORS=["#c73e1d","#2e5e4e","#8a6d1f","#40506b","#7a3b4f","#4f6b2e","#6b4a2f","#33555e","#8c4a2f","#54486b"];
+function artistColor(idx){return ERA_COLORS[idx%ERA_COLORS.length]}
+
+function renderMeta(){
+  var el=$("metaStats");
+  if(!agg){el.hidden=true;return}
+  el.hidden=false;
+  var totalMs=agg.tracks.reduce(function(s,t){return s+t.ms},0);
+  el.innerHTML=
+    "<div><b>"+agg.total.toLocaleString()+"件</b><span>再生記録</span></div>"+
+    "<div><b>"+fmtDate(agg.firstTs)+" 〜 "+fmtDate(agg.lastTs)+"</b><span>履歴の期間</span></div>"+
+    "<div><b>"+agg.tracks.length.toLocaleString()+"曲</b><span>聴いた曲</span></div>"+
+    "<div><b>"+agg.artists.length.toLocaleString()+"組</b><span>アーティスト</span></div>"+
+    "<div><b>"+fmtHours(totalMs)+"</b><span>総再生時間</span></div>";
+  $("clearBtn").hidden=false;
+}
+
+function renderDay(dk){
+  var out=$("dayOut");
+  if(!agg){out.innerHTML='<p class="empty">履歴を読み込むと、ここにその日の再生が並びます。</p>';return}
+  var s=daySummary(agg,dk);
+  var d=new Date(dk+"T12:00:00");
+  var head="<h3>"+d.getFullYear()+"年"+(d.getMonth()+1)+"月"+d.getDate()+"日</h3>";
+  if(!s.plays.length){
+    out.innerHTML=head+'<p class="empty">この日の再生記録はありません。「ランダムな日」で記録のある日へ移れます。</p>';return;
+  }
+  var html=head+"<p class=\"sub\">"+s.plays.length+"件・合計"+fmtDur(s.totalMs)+
+    (s.topArtist?"・最も長く聴いたのは "+esc(s.topArtist):"")+
+    (s.longest?"・その日の一曲は「"+esc(s.longest.t)+"」（"+esc(s.longest.a)+"、"+fmtDur(s.longest.ms)+"）":"")+"</p>";
+  html+='<ol class="plays">';
+  s.plays.forEach(function(p){
+    html+="<li><time>"+pad2(Math.floor(p.minute/60))+":"+pad2(p.minute%60)+"</time>"+
+      '<span><span class="t">'+esc(p.t)+'</span>'+(p.skipped?'<span class="skipmark">スキップ</span>':"")+
+      '<br><span class="a">'+esc(p.a)+"</span></span>"+
+      '<span class="d">'+fmtDur(p.ms)+"</span></li>";
+  });
+  html+="</ol>";
+  out.innerHTML=html;
+}
+
+function renderEras(){
+  var out=$("eraOut");
+  if(!agg){return}
+  var months=monthList(agg),eras=computeEras(agg);
+  if(!months.length){out.innerHTML='<p class="empty">データが不足しています。</p>';return}
+  var W=832,H=140,padL=8,padR=8,bandY=8,bandH=40,baseY=112;
+  var bw=(W-padL-padR)/months.length;
+  var maxMs=Math.max.apply(null,months.map(function(mk){return agg.months[mk].ms}));
+  var svg='<svg viewBox="0 0 '+W+" "+H+'" width="100%" role="img" aria-label="月ごとの最多再生アーティストの帯と月間再生時間の棒グラフ">';
+  // 棒グラフの目盛り線（最大・半分）と軸
+  [1,0.5].forEach(function(f){
+    var gy=baseY-40*f;
+    svg+='<line x1="'+padL+'" y1="'+gy+'" x2="'+(W-padR)+'" y2="'+gy+'" stroke="var(--line)" stroke-width="1"/>';
+    svg+='<text x="'+(W-padR)+'" y="'+(gy-4)+'" text-anchor="end">'+fmtHours(maxMs*f)+"</text>";
+  });
+  months.forEach(function(mk,i){
+    var dom=dominantOfMonth(agg,mk);
+    var x=padL+i*bw;
+    svg+='<rect x="'+x.toFixed(1)+'" y="'+bandY+'" width="'+Math.max(1,bw-0.5).toFixed(1)+'" height="'+bandH+'" rx="2" fill="'+artistColor(dom)+'"><title>'+fmtMonth(mk)+" 最多: "+esc(agg.artists[dom].name)+"</title></rect>";
+    var bh=(agg.months[mk].ms/maxMs)*40;
+    svg+='<rect x="'+x.toFixed(1)+'" y="'+(baseY-bh).toFixed(1)+'" width="'+Math.max(1,bw-0.5).toFixed(1)+'" height="'+bh.toFixed(1)+'" fill="'+(agg.months[mk].ms===maxMs?"var(--accent)":"var(--muted)")+'" opacity="'+(agg.months[mk].ms===maxMs?"1":"0.55")+'"><title>'+fmtMonth(mk)+" "+fmtHours(agg.months[mk].ms)+"</title></rect>";
+    if(mk.slice(5,7)==="01"||i===0)
+      svg+='<text x="'+x.toFixed(1)+'" y="'+(baseY+16)+'">'+mk.slice(0,4)+"年</text>";
+  });
+  svg+='<line x1="'+padL+'" y1="'+baseY+'" x2="'+(W-padR)+'" y2="'+baseY+'" stroke="var(--muted)" stroke-width="1" opacity="0.6"/>';
+  svg+="</svg>";
+  svg+='<p class="note" style="margin:0">下の棒は月間再生時間で、朱色が最も長く聴いた月です。凡例の名前をタップすると、その時代へ移動します。</p>';
+  var seen={},legend="";
+  eras.forEach(function(er,ei){
+    if(seen[er.artistIdx])return; seen[er.artistIdx]=1;
+    legend+='<button type="button" data-era="'+ei+'" aria-label="'+esc(er.artist)+'の時代へ移動"><i style="background:'+artistColor(er.artistIdx)+'"></i>'+esc(er.artist)+"</button>";
+  });
+  var html=svg+'<div class="legend">'+legend+"</div>";
+  eras.forEach(function(er,ei){
+    html+='<div class="era" id="era-'+ei+'"><span class="when">'+fmtMonth(er.startMonth)+" 〜 "+fmtMonth(er.endMonth)+
+      "（"+er.months.length+"か月）</span><br><span class=\"dot\" style=\"background:"+artistColor(er.artistIdx)+'\"></span><b>'+esc(er.name)+"</b>"+
+      '<span class="note">　この期間の総再生 '+fmtHours(er.ms)+"・"+er.n.toLocaleString()+"件</span></div>";
+  });
+  out.innerHTML=html;
+  out.querySelectorAll("[data-era]").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      var el=$("era-"+btn.getAttribute("data-era"));
+      if(!el)return;
+      el.scrollIntoView({behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
+      el.classList.add("flash");
+      setTimeout(function(){el.classList.remove("flash")},1600);
+    });
+  });
+}
+
+function trackTable(rows,cols){
+  var html="<table><thead><tr>"+cols.map(function(c){return '<th class="'+(c.num?"num":"")+'">'+c.label+"</th>"}).join("")+"</tr></thead><tbody>";
+  rows.forEach(function(r){
+    html+="<tr>"+cols.map(function(c){return '<td class="'+(c.num?"num":"")+'">'+c.cell(r)+"</td>"}).join("")+"</tr>";
+  });
+  return html+"</tbody></table>";
+}
+function nameCell(r){return "<b>"+esc(r.t)+"</b><br><span class=\"note\">"+esc(r.a)+"</span>"}
+
+function renderBuried(){
+  var out=$("buriedOut"); if(!agg)return;
+  var rows=buriedTracks(agg,{});
+  if(!rows.length){out.innerHTML='<p class="empty">条件に合う曲はありませんでした（8回以上聴いて、最新日から1年以上空いた曲）。</p>';return}
+  out.innerHTML=trackTable(rows,[
+    {label:"曲",cell:nameCell},
+    {label:"再生回数",num:true,cell:function(r){return r.n.toLocaleString()+"回"}},
+    {label:"最後に聴いた日",num:true,cell:function(r){return fmtDate(r.last)}},
+    {label:"空白",num:true,cell:function(r){return Math.floor(r.gapDays/30)+"か月"}}
+  ]);
+}
+
+function renderComeback(){
+  var out=$("comebackOut"); if(!agg)return;
+  var rows=comebackArtists(agg,{});
+  if(!rows.length){out.innerHTML='<p class="empty">半年以上の空白からの復帰は見つかりませんでした。</p>';return}
+  var html="";
+  rows.forEach(function(r){
+    html+='<div class="era"><b>'+esc(r.artist)+"</b>"+
+      '<span class="note">　'+fmtMonth(r.lastBefore)+"まで聴いていて、"+r.gapMonths+"か月の空白のあと "+
+      fmtMonth(r.returned)+"に復帰。空白前 "+r.beforeHours.toFixed(1)+"時間 → 復帰後 "+r.afterHours.toFixed(1)+"時間</span></div>";
+  });
+  out.innerHTML=html;
+}
+
+function renderSkip(){
+  var out=$("skipOut"); if(!agg)return;
+  var s=skipStats(agg,{});
+  var html="<h3>終わり方の内訳</h3>";
+  if(s.reasonRows.length){
+    html+=trackTable(s.reasonRows.slice(0,8),[
+      {label:"reason_end",cell:function(r){return esc(reasonLabel(r.reason))}},
+      {label:"件数",num:true,cell:function(r){return r.n.toLocaleString()+"件"}},
+      {label:"割合",num:true,cell:function(r){return r.pct.toFixed(1)+"%"}},
+      {label:"",cell:function(r){return '<span class="bar" style="display:block"><i style="width:'+r.pct.toFixed(1)+'%"></i></span>'}}
+    ]);
+  }
+  function skipTable(title,rows,extra){
+    if(!rows.length)return "<h3>"+title+'</h3><p class="empty">条件に合う曲はありませんでした。</p>';
+    return "<h3>"+title+"</h3>"+trackTable(rows,[
+      {label:"曲",cell:nameCell},
+      {label:"再生",num:true,cell:function(r){return r.n+"回"}},
+      {label:"スキップ率",num:true,cell:function(r){return Math.round(r.rate*100)+"%"}},
+      {label:"飛ばすまで平均",num:true,cell:function(r){return r.avgSkipSec==null?"—":Math.round(r.avgSkipSec)+"秒"}},
+      {label:extra.label,num:true,cell:extra.cell}
+    ]);
+  }
+  html+=skipTable("よく飛ばすのに、よく再生する曲",s.lovedButSkipped,
+    {label:"スキップ回数",cell:function(r){return r.sk+"回"}});
+  html+=skipTable("イントロで切られる曲（平均15秒以内・スキップ率30%以上）",s.introCut,
+    {label:"スキップ回数",cell:function(r){return r.sk+"回"}});
+  html+=skipTable("シャッフルのときだけ飛ばされる曲",s.shuffleOnly,
+    {label:"シャッフル時 / 通常",cell:function(r){
+      return Math.round(r.shuffleRate*100)+"% / "+Math.round(r.nonShuffleRate*100)+"%"}});
+  html+=skipTable("スキップ率が高い曲（10回以上再生）",s.byRate,
+    {label:"スキップ回数",cell:function(r){return r.sk+"回"}});
+  out.innerHTML=html;
+}
+function reasonLabel(r){
+  return {trackdone:"最後まで再生",fwdbtn:"次へボタン",backbtn:"戻るボタン",
+    clickrow:"別の曲を選択",playbtn:"再生ボタン",remote:"リモート操作",
+    trackerror:"再生エラー",endplay:"再生終了",logout:"ログアウト",unexpected_exit:"予期しない終了"}[r]||r;
+}
+
+function renderAnniv(){
+  var out=$("annivOut"); if(!agg)return;
+  var rows=anniversaries(agg,new Date(),7);
+  if(!rows.length){out.innerHTML='<p class="empty">今日から7日以内に初聴取記念日はありません。また来週開くと、次の記念日が近づいています。</p>';return}
+  out.innerHTML=trackTable(rows,[
+    {label:"曲",cell:nameCell},
+    {label:"初聴取",num:true,cell:function(r){return fmtDate(r.first)}},
+    {label:"記念日",num:true,cell:function(r){
+      return r.diffDays===0?"今日で"+r.years+"年":(r.diffDays>0?r.diffDays+"日後に"+r.years+"年":(-r.diffDays)+"日前に"+r.years+"年")}},
+    {label:"再生回数",num:true,cell:function(r){return r.n+"回"}}
+  ]);
+}
+
+
+function renderToday(){
+  var out=$("todayOut");
+  if(!agg){out.innerHTML="";return}
+  var today=new Date();
+  var doy=Math.floor((stripDay(today)-stripDay(new Date(today.getFullYear(),0,0)))/86400000);
+  var cands=[];
+  var anniv=anniversaries(agg,today,0)[0];
+  if(anniv)cands.push({kind:"初聴取記念日",main:"「"+anniv.t+"」",
+    sub:anniv.a+"・今日で"+anniv.years+"年・"+anniv.n+"回再生",href:"#anniv",label:"記念日を見る"});
+  var buried=buriedTracks(agg,{limit:20});
+  if(buried.length){var b=buried[doy%buried.length];
+    cands.push({kind:"埋もれた名曲",main:"「"+b.t+"」",
+      sub:b.a+"・"+b.n+"回聴いて、最後は"+fmtDate(b.last),href:"#buried",label:"発掘リストを見る"});}
+  var y1dk=dateKeyOf(new Date(today.getFullYear()-1,today.getMonth(),today.getDate()));
+  var y1=daySummary(agg,y1dk);
+  if(y1.plays.length&&y1.longest)cands.push({kind:"1年前の今日",main:"「"+y1.longest.t+"」",
+    sub:y1.longest.a+"・その日は"+y1.plays.length+"件、合計"+fmtDur(y1.totalMs),href:"#day",label:"あの日を見る"});
+  var comebacks=comebackArtists(agg,{});
+  if(comebacks.length){var c=comebacks[doy%comebacks.length];
+    cands.push({kind:"離脱と復帰",main:c.artist,
+      sub:c.gapMonths+"か月の空白のあと、"+fmtMonth(c.returned)+"に復帰",href:"#comeback",label:"復帰の記録を見る"});}
+  if(!cands.length){out.innerHTML="";return}
+  var pick=cands[doy%cands.length];
+  out.innerHTML='<div class="today"><p class="kind">今日の掘り起こし — '+esc(pick.kind)+'</p>'+
+    '<p class="main">'+esc(pick.main)+'</p><p class="sub2">'+esc(pick.sub)+'</p>'+
+    '<div class="row"><a href="'+pick.href+'"><button type="button">'+esc(pick.label)+"</button></a></div></div>";
+}
+
+function renderAll(){
+  renderMeta(); renderToday(); renderEras(); renderBuried(); renderComeback(); renderSkip(); renderAnniv();
+  if(typeof renderStatsTab==="function")renderStatsTab();
+  if(typeof syncListenedFromAgg==="function"){syncListenedFromAgg();renderDiscoAll();}
+  var today=new Date();
+  var dk=dateKeyOf(new Date(today.getFullYear()-1,today.getMonth(),today.getDate()));
+  $("dateInput").value=dk;
+  renderDay(dk);
+}
+
+</script>
+<script>
+"use strict";
+/* ---------- デモデータ ---------- */
+function demoAgg(){
+  var seed=20261212;
+  function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648}
+  var b=createBuilder(),now=new Date();
+  var eras=[
+    {artist:"青葉市子ふうの誰か",tracks:["朝のうた","川辺","ひかりの粒","冬支度"],months:14,weight:0.55},
+    {artist:"夜更かしバンド",tracks:["終電前","蛍光灯","雨宿り","信号待ち"],months:12,weight:0.6},
+    {artist:"海辺の合唱団",tracks:["潮騒","水平線","貝殻","夏の終わり"],months:12,weight:0.55}
+  ];
+  var others=[["駅前シンガー","改札"],["山の上のピアノ","稜線"],["真夜中ラジオ","周波数"],["図書室のうた","栞"]];
+  var start=new Date(now.getFullYear(),now.getMonth()-37,1);
+  for(var m=0;m<38;m++){
+    var era=m<14?eras[0]:(m<26?eras[1]:eras[2]);
+    var daysInMonth=new Date(start.getFullYear(),start.getMonth()+m+1,0).getDate();
+    for(var day=1;day<=daysInMonth;day++){
+      var plays=4+Math.floor(rnd()*10);
+      for(var i=0;i<plays;i++){
+        var useEra=rnd()<era.weight;
+        var artist,track;
+        if(useEra){artist=era.artist;track=era.tracks[Math.floor(rnd()*era.tracks.length)]}
+        else{var o=others[Math.floor(rnd()*others.length)];artist=o[0];track=o[1]}
+        var d=new Date(start.getFullYear(),start.getMonth()+m,day,7+Math.floor(rnd()*16),Math.floor(rnd()*60));
+        if(d>now)continue;
+        var skipped=rnd()<(track==="蛍光灯"?0.55:0.12);
+        addEntry(b,{ts:d.toISOString(),ms_played:skipped?Math.floor(5000+rnd()*20000):Math.floor(150000+rnd()*120000),
+          master_metadata_track_name:track,master_metadata_album_artist_name:artist,master_metadata_album_album_name:artist+"のアルバム",
+          skipped:skipped,reason_end:skipped?"fwdbtn":"trackdone",shuffle:rnd()<0.4,platform:"demo"});
+      }
+    }
+  }
+  // 記念日: ちょうど2年前の今日に初聴取した曲
+  var annivDate=new Date(now.getFullYear()-2,now.getMonth(),now.getDate(),20,15);
+  for(var k=0;k<24;k++){
+    var dd=new Date(annivDate.getTime()+k*86400000*17);
+    if(dd>now)break;
+    addEntry(b,{ts:dd.toISOString(),ms_played:210000,master_metadata_track_name:"記念日の曲",
+      master_metadata_album_artist_name:"海辺の合唱団",skipped:false,reason_end:"trackdone",shuffle:false,platform:"demo"});
+  }
+  return finalizeBuilder(b,"デモデータ");
+}
+
+/* ---------- 共有カード ---------- */
+function makeCard(){
+  if(!agg){$("cardStatus").textContent="先に履歴を読み込んでください。";return}
+  var today=new Date();
+  var anniv=anniversaries(agg,today,0)[0];
+  var buried=buriedTracks(agg,{limit:1})[0];
+  var y1=daySummary(agg,dateKeyOf(new Date(today.getFullYear()-1,today.getMonth(),today.getDate())));
+  var cv=document.createElement("canvas");cv.width=1080;cv.height=1350;
+  var ctx=cv.getContext("2d");
+  ctx.fillStyle="#faf8f4";ctx.fillRect(0,0,1080,1350);
+  ctx.save();ctx.beginPath();ctx.rect(0,0,1080,1350);ctx.clip();
+  ctx.fillStyle="rgba(199,62,29,.08)";
+  ctx.beginPath();ctx.arc(920,120,340,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="rgba(214,164,65,.10)";
+  ctx.beginPath();ctx.arc(60,1240,300,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle="rgba(28,26,23,.14)";ctx.lineWidth=2;
+  ctx.strokeRect(36,36,1008,1278);
+  ctx.fillStyle="#1c1a17";ctx.textBaseline="top";
+  ctx.font="600 44px -apple-system,'Hiragino Sans',sans-serif";
+  ctx.fillText("Spotify統計",72,72);
+  ctx.fillStyle="#6f6a61";ctx.font="32px -apple-system,'Hiragino Sans',sans-serif";
+  ctx.fillText(today.getFullYear()+"年"+(today.getMonth()+1)+"月"+today.getDate()+"日の掘り起こし",72,140);
+  ctx.strokeStyle="#c73e1d";ctx.lineWidth=6;
+  ctx.beginPath();ctx.moveTo(72,216);ctx.lineTo(180,216);ctx.stroke();
+  var y=280;
+  function block(label,main,sub){
+    ctx.fillStyle="#c73e1d";ctx.font="600 30px -apple-system,'Hiragino Sans',sans-serif";
+    ctx.fillText(label,72,y);y+=52;
+    ctx.fillStyle="#1c1a17";ctx.font="600 52px -apple-system,'Hiragino Sans',sans-serif";
+    wrapText(ctx,main,72,y,936,64).forEach(function(){y+=64});
+    ctx.fillStyle="#6f6a61";ctx.font="34px -apple-system,'Hiragino Sans',sans-serif";
+    wrapText(ctx,sub,72,y+4,936,46).forEach(function(){y+=46});
+    y+=40;
+    ctx.strokeStyle="rgba(28,26,23,.10)";ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(72,y);ctx.lineTo(1008,y);ctx.stroke();
+    y+=48;
+  }
+  if(anniv)block("初聴取記念日","「"+anniv.t+"」",anniv.a+"・今日で"+anniv.years+"年・"+anniv.n+"回再生");
+  if(buried)block("埋もれた名曲","「"+buried.t+"」",buried.a+"・"+buried.n+"回聴いて、最後は"+fmtDate(buried.last));
+  if(y1.plays.length)block("1年前の今日",y1.plays.length+"件・"+fmtDur(y1.totalMs),
+    y1.longest?("その日の一曲は「"+y1.longest.t+"」（"+y1.longest.a+"）"):"");
+  if(!anniv&&!buried&&!y1.plays.length)block("今日の掘り起こし","静かな一日でした","履歴の期間: "+fmtDate(agg.firstTs)+" 〜 "+fmtDate(agg.lastTs));
+  ctx.strokeStyle="#c73e1d";ctx.lineWidth=6;
+  ctx.beginPath();ctx.moveTo(72,1204);ctx.lineTo(180,1204);ctx.stroke();
+  ctx.fillStyle="#6f6a61";ctx.font="28px -apple-system,'Hiragino Sans',sans-serif";
+  ctx.fillText("再生履歴 "+agg.total.toLocaleString()+"件から",72,1232);
+  cv.toBlob(function(blob){
+    var url=URL.createObjectURL(blob);
+    $("cardOut").innerHTML='<p><img alt="共有カード" style="max-width:100%;border-radius:28px;box-shadow:0 12px 32px rgb(60 45 25/.14)" src="'+url+'"></p>'+
+      '<p><a href="'+url+'" download="spotify-stats-card.png"><button type="button" class="primary">PNGを保存</button></a></p>';
+    $("cardStatus").textContent="カードを作りました。";
+  },"image/png");
+}
+function wrapText(ctx,text,x,y,maxW,lineH){
+  var lines=[],line="";
+  String(text).split("").forEach(function(ch){
+    if(ctx.measureText(line+ch).width>maxW&&line){lines.push(line);line=ch}
+    else line+=ch;
+  });
+  if(line)lines.push(line);
+  lines.forEach(function(l,i){ctx.fillText(l,x,y+i*lineH)});
+  return lines;
+}
+
+/* ---------- 操作 ---------- */
+$("pickBtn").addEventListener("click",function(){$("fileInput").click()});
+$("fileInput").addEventListener("change",function(e){
+  if(e.target.files.length)importFiles(Array.prototype.slice.call(e.target.files));
+  e.target.value="";
+});
+var drop=$("drop");
+["dragenter","dragover"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add("over")})});
+["dragleave","drop"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove("over")})});
+drop.addEventListener("drop",function(e){
+  var files=Array.prototype.slice.call(e.dataTransfer.files);
+  if(files.length)importFiles(files);
+});
+$("demoBtn").addEventListener("click",async function(){
+  agg=demoAgg();
+  setStatus("デモデータを生成しました（"+agg.total.toLocaleString()+"件）。実際の履歴を読み込むと置き換わります。");
+  try{await idbSet(agg)}catch(e){}
+  renderAll();
+});
+$("clearBtn").addEventListener("click",async function(){
+  await idbClear();agg=null;renderMeta();$("todayOut").innerHTML="";
+  var empties={dayOut:"データタブで履歴を読み込むと、ここにその日の再生が並びます。",
+    eraOut:"月ごとの最多アーティストの帯と、時代の境目がここに並びます。",
+    buriedOut:"8回以上聴いて1年以上空いた曲が、ここに並びます。",
+    comebackOut:"半年以上の空白から戻ってきたアーティストが、ここに並びます。",
+    skipOut:"終わり方の内訳と、飛ばされがちな曲がここに並びます。",
+    annivOut:"今日から7日以内の初聴取記念日が、ここに並びます。"};
+  Object.keys(empties).forEach(function(id){
+    $(id).innerHTML='<p class="empty">'+empties[id]+"</p>"});
+  $("clearBtn").hidden=true;
+  if(typeof renderStatsTab==="function")renderStatsTab();
+  setStatus("保存した集計を消しました。");
+});
+$("dateInput").addEventListener("change",function(e){if(e.target.value)renderDay(e.target.value)});
+function jumpYearsAgo(n){
+  var t=new Date();
+  var dk=dateKeyOf(new Date(t.getFullYear()-n,t.getMonth(),t.getDate()));
+  $("dateInput").value=dk;renderDay(dk);
+}
+$("y1Btn").addEventListener("click",function(){jumpYearsAgo(1)});
+$("y3Btn").addEventListener("click",function(){jumpYearsAgo(3)});
+$("randBtn").addEventListener("click",function(){
+  if(!agg){setStatus("先に履歴を読み込んでください。");return}
+  var keys=Object.keys(agg.days).filter(function(k){return agg.days[k].length>=5});
+  if(!keys.length)keys=Object.keys(agg.days);
+  var dk=keys[Math.floor(Math.random()*keys.length)];
+  $("dateInput").value=dk;renderDay(dk);
+});
+$("cardBtn").addEventListener("click",makeCard);
+
+(async function restore(){
+  try{
+    var saved=await idbGet();
+    if(saved&&saved.v===1&&saved.total){
+      agg=saved;
+      setStatus("保存済みの集計を復元しました（"+agg.total.toLocaleString()+"件、"+(agg.source||"")+"）。新しい履歴を読み込むと置き換わります。");
+      renderAll();
+    }
+  }catch(e){}
+})();
+</script>
+
+<script>
+"use strict";
+/* ---------- タブ ---------- */
+function showTab(name){
+  ["stats","arch","disco","data"].forEach(function(t){
+    $("panel-"+t).hidden = t!==name;
+  });
+  document.querySelectorAll(".dock button").forEach(function(b){
+    b.setAttribute("aria-pressed", String(b.dataset.tab===name));
+  });
+  window.scrollTo(0,0);
+}
+document.querySelectorAll(".dock button").forEach(function(b){
+  b.addEventListener("click",function(){showTab(b.dataset.tab)});
+});
+function goData(){ showTab("data"); }
+
+/* ---------- 統計 ---------- */
+var periodMode="all", periodYear="";
+function periodRange(){
+  if(!agg) return null;
+  var last=new Date(agg.lastTs);
+  if(periodYear){
+    return {from:periodYear+"-01-01", to:periodYear+"-12-31", label:periodYear+"年"};
+  }
+  if(periodMode==="all") return {from:"0000-01-01", to:"9999-12-31", label:"全期間"};
+  var days = periodMode==="year"?365:(periodMode==="half"?182:30);
+  var from=new Date(last.getTime()-days*86400000);
+  return {from:dateKeyOf(from), to:dateKeyOf(last),
+    label:periodMode==="year"?"直近1年":(periodMode==="half"?"直近6か月":"直近30日")};
+}
+function periodAgg(){
+  var r=periodRange(); if(!r) return null;
+  var trackMap={}, artistMap={}, albumMap={}, months={}, hours=new Array(24).fill(0),
+      weekdays=new Array(7).fill(0), total=0, totalMs=0;
+  Object.keys(agg.days).forEach(function(dk){
+    if(dk<r.from||dk>r.to) return;
+    var wd=new Date(dk+"T12:00:00").getDay();
+    agg.days[dk].forEach(function(p){
+      var tr=agg.tracks[p[1]], ms=p[2];
+      total++; totalMs+=ms;
+      var t=trackMap[p[1]]||(trackMap[p[1]]={t:tr.t,a:tr.a,n:0,ms:0});
+      t.n++; t.ms+=ms;
+      var ar=artistMap[tr.a]||(artistMap[tr.a]={name:tr.a,n:0,ms:0});
+      ar.n++; ar.ms+=ms;
+      if(tr.al){
+        var alb=albumMap[tr.al+""+tr.a]||(albumMap[tr.al+""+tr.a]={album:tr.al,a:tr.a,n:0,ms:0});
+        alb.n++; alb.ms+=ms;
+      }
+      var mk=dk.slice(0,7);
+      months[mk]=(months[mk]||0)+ms;
+      hours[Math.floor(p[0]/60)%24]+=ms;
+      weekdays[wd]+=ms;
+    });
+  });
+  function top(map,limit){
+    return Object.keys(map).map(function(k){return map[k]})
+      .sort(function(x,y){return y.ms-x.ms||y.n-x.n}).slice(0,limit||30);
+  }
+  return {label:r.label,total:total,totalMs:totalMs,
+    tracks:top(trackMap),artists:top(artistMap),albums:top(albumMap),
+    months:months,hours:hours,weekdays:weekdays};
+}
+function barChart(items,maxMs,labelFn){
+  var W=832,H=140,padL=8,padR=8,baseY=112;
+  if(!items.length) return "";
+  var bw=(W-padL-padR)/items.length;
+  var svg='<svg viewBox="0 0 '+W+" "+H+'" width="100%" role="img">';
+  [1,0.5].forEach(function(f){
+    var gy=baseY-64*f;
+    svg+='<line x1="'+padL+'" y1="'+gy+'" x2="'+(W-padR)+'" y2="'+gy+'" stroke="var(--line)" stroke-width="1"/>';
+    svg+='<text x="'+(W-padR)+'" y="'+(gy-4)+'" text-anchor="end">'+fmtHours(maxMs*f)+"</text>";
+  });
+  items.forEach(function(it,i){
+    var bh=maxMs?64*it.ms/maxMs:0, x=padL+i*bw;
+    svg+='<rect x="'+x.toFixed(1)+'" y="'+(baseY-bh).toFixed(1)+'" width="'+Math.max(1,bw-2).toFixed(1)+
+      '" height="'+bh.toFixed(1)+'" rx="2" fill="'+(it.ms===maxMs?"var(--accent)":"var(--muted)")+
+      '" opacity="'+(it.ms===maxMs?"1":"0.55")+'"><title>'+esc(it.label)+" "+fmtHours(it.ms)+"</title></rect>";
+    var lab=labelFn(it,i);
+    if(lab) svg+='<text x="'+(x+bw/2).toFixed(1)+'" y="'+(baseY+16)+'" text-anchor="middle">'+esc(lab)+"</text>";
+  });
+  svg+='<line x1="'+padL+'" y1="'+baseY+'" x2="'+(W-padR)+'" y2="'+baseY+'" stroke="var(--muted)" stroke-width="1" opacity="0.6"/></svg>';
+  return svg;
+}
+function rankTable(title,rows,nameFn){
+  if(!rows.length) return "<h3>"+title+'</h3><p class="empty">この期間の再生はありません。</p>';
+  var maxMs=rows[0].ms;
+  return "<h3>"+title+"</h3>"+trackTable(rows,[
+    {label:"名前",cell:nameFn},
+    {label:"再生時間",num:true,cell:function(r){return fmtHours(r.ms)}},
+    {label:"回数",num:true,cell:function(r){return r.n.toLocaleString()+"回"}},
+    {label:"",cell:function(r,i){return '<span class="rankbar" style="display:block"><i class="'+(r.ms===maxMs?"top":"")+'" style="width:'+(maxMs?Math.round(r.ms/maxMs*100):0)+'%"></i></span>'}}
+  ]);
+}
+function renderStatsTab(){
+  var out=$("statsOut");
+  var yearSel=$("yearSel");
+  if(agg){
+    var years={};
+    Object.keys(agg.months).forEach(function(mk){years[mk.slice(0,4)]=1});
+    var cur=yearSel.value;
+    yearSel.innerHTML='<option value="">年を選ぶ</option>'+Object.keys(years).sort().reverse()
+      .map(function(y){return '<option value="'+y+'">'+y+"年</option>"}).join("");
+    yearSel.value=cur;
+  }
+  if(!agg){
+    out.innerHTML='<p class="empty">まだ履歴がありません。データタブで履歴を読み込むと、ここにランキングが並びます。</p>'+
+      '<div class="row" style="margin-top:16px"><button type="button" class="primary" onclick="goData()">データタブで履歴を読み込む</button></div>';
+    return;
+  }
+  var p=periodAgg();
+  var monthItems=Object.keys(p.months).sort().map(function(mk){return {label:fmtMonth(mk),ms:p.months[mk],mk:mk}});
+  var monthMax=monthItems.reduce(function(s,x){return Math.max(s,x.ms)},0);
+  var hourItems=p.hours.map(function(ms,h){return {label:h+"時",ms:ms,h:h}});
+  var hourMax=Math.max.apply(null,p.hours.concat([0]));
+  var wdNames=["日","月","火","水","木","金","土"];
+  var wdItems=p.weekdays.map(function(ms,i){return {label:wdNames[i]+"曜",ms:ms}});
+  var wdMax=Math.max.apply(null,p.weekdays.concat([0]));
+  out.innerHTML=
+    '<p class="sub">'+esc(p.label)+"："+p.total.toLocaleString()+"件・合計"+fmtHours(p.totalMs)+"</p>"+
+    rankTable("曲ランキング",p.tracks,nameCell)+
+    rankTable("アーティストランキング",p.artists,function(r){return "<b>"+esc(r.name)+"</b>"})+
+    rankTable("アルバムランキング",p.albums,function(r){return "<b>"+esc(r.album)+'</b><br><span class="note">'+esc(r.a)+"</span>"})+
+    "<h3>月別再生時間</h3>"+barChart(monthItems,monthMax,function(it){
+      return it.mk.slice(5,7)==="01"?it.mk.slice(0,4)+"年":""})+
+    "<h3>時間帯別再生時間</h3>"+barChart(hourItems,hourMax,function(it){
+      return it.h%3===0?it.h+"時":""})+
+    "<h3>曜日別再生時間</h3>"+barChart(wdItems,wdMax,function(it){return it.label});
+}
+$("periodSeg").querySelectorAll("button").forEach(function(b){
+  b.addEventListener("click",function(){
+    periodMode=b.dataset.period; periodYear=""; $("yearSel").value="";
+    $("periodSeg").querySelectorAll("button").forEach(function(x){
+      x.setAttribute("aria-pressed",String(x===b))});
+    renderStatsTab();
+  });
+});
+renderStatsTab();
+$("yearSel").addEventListener("change",function(e){
+  periodYear=e.target.value;
+  if(periodYear){
+    $("periodSeg").querySelectorAll("button").forEach(function(x){
+      x.setAttribute("aria-pressed","false")});
+  }
+  renderStatsTab();
+});
+</script>
+<script>
+"use strict";
+/* ---------- 制覇率（Temporary6から移植、聴いた曲は共有集計から導出） ---------- */
+const VERSION_WORDS = [
+"remaster","remastered","live","acoustic","instrumental","karaoke","off vocal",
+"remix","demo","tv size","tv-size","short ver","short version","edit","mix",
+"version","ver.","piano","strings","orchestra","unplugged","session",
+"カラオケ","オフボーカル","インスト","ライブ","アコースティック","リマスター","デモ"
+];
+function stripFeat(s){
+s = s.replace(/[\(\[\uFF08\u3010][^\)\]\uFF09\u3011]*\b(?:feat\.?|featuring|ft\.?)\b[^\)\]\uFF09\u3011]*[\)\]\uFF09\u3011]/gi, " ");
+s = s.replace(/\s+(?:feat\.?|featuring|ft\.?)\s+.+$/i, " ");
+s = s.replace(/[\(\[\uFF08\u3010][^\)\]\uFF09\u3011]*\bwith\b[^\)\]\uFF09\u3011]*[\)\]\uFF09\u3011]/gi, " ");
+return s;
+}
+function stripVersion(s){
+s = s.replace(/[\(\[\uFF08\u3010]([^\)\]\uFF09\u3011]*)[\)\]\uFF09\u3011]/g, (m, inner) => {
+const low = inner.toLowerCase();
+return VERSION_WORDS.some(w => low.includes(w)) || /^\s*\d{4}\s*$/.test(inner)? " ": m;
+});
+s = s.replace(/\s+-\s+[^-]+$/g, (m) => {
+const low = m.toLowerCase();
+return VERSION_WORDS.some(w => low.includes(w))? "": m;
+});
+return s;
+}
+function normalizeTitle(title, merge){
+let s = String(title == null? "": title).normalize("NFKC").toLowerCase();
+s = stripFeat(s);
+if (merge) s = stripVersion(s);
+s = s.replace(/[^\p{L}\p{N}]+/gu, "");
+return s;
+}
+function normalizeArtist(name){
+return String(name == null? "": name).normalize("NFKC").toLowerCase()
+.replace(/[^\p{L}\p{N}]+/gu, "");
+}
+function computeRate(catalog, listened, merge, thresholdMs){
+const seen = new Map();
+for (const item of catalog || []){
+const key = normalizeTitle(item.t, merge);
+if (!key || seen.has(key)) continue;
+seen.set(key, item);
+}
+const heard = [], unheard = [];
+for (const [key, item] of seen){
+const rec = listened? listened.get(key): undefined;
+if (rec && rec.maxMs >= thresholdMs) heard.push({...item, plays: rec.plays});
+else unheard.push(item);
+}
+const total = seen.size;
+return { total, heardCount: heard.length, unheardCount: unheard.length,
+rate: total? heard.length / total: null, heard, unheard};
+}
+function albumRates(catalog, listened, merge, thresholdMs){
+const byAlbum = new Map();
+for (const item of catalog || []){
+const alb = item.a || "（アルバム不明）";
+if (!byAlbum.has(alb)) byAlbum.set(alb, []);
+byAlbum.get(alb).push(item);
+}
+const rows = [];
+for (const [album, items] of byAlbum){
+const r = computeRate(items, listened, merge, thresholdMs);
+rows.push({ album, year: items[0].y || "", total: r.total,
+heard: r.heardCount, rate: r.rate});
+}
+rows.sort((x, y) => String(x.year).localeCompare(String(y.year)) || x.album.localeCompare(y.album, "ja"));
+return rows;
+}
+function sortTracks(items, mode){
+const list = (items || []).slice();
+const by = (x,y) => String(x||"").localeCompare(String(y||""), "ja");
+if (mode === "album") list.sort((x,y) => by(x.a,y.a) || by(x.t,y.t));
+else if (mode === "year") list.sort((x,y) => by(x.y,y.y) || by(x.a,y.a) || by(x.t,y.t));
+else if (mode === "title") list.sort((x,y) => by(x.t,y.t));
+return list;
+}
+
+const DEFAULT_ARTISTS = [
+["9Lana",[]],["Ado",[]],["back number",[]],["DECO*27",["DECO27"]],
+["Kanaria",[]],["King Gnu",[]],["大森元貴",["Motoki Ohmori","大森 元貴"]],
+["Mrs. GREEN APPLE",[]],["なとり",["natori"]],["siip",[]],["RADWIMPS",[]],
+["Official髭男dism",["Official HIGE DANdism","Official髭男Dism"]],
+["nqrse",[]],["SEKAI NO OWARI",[]],["syudou",[]],["Vaundy",[]],
+["ずっと真夜中でいいのに。",["ZUTOMAYO","ずっと真夜中でいいのに"]],
+["ヨルシカ",["Yorushika"]],["ロクデナシ",["Rokudenashi"]],
+["内緒のピアス",[]],["米津玄師",["Kenshi Yonezu"]]
+];
+const LS_KEY = "temporary-lab.discography.v1";
+const d$ = id => document.getElementById("disco-" + id);
+let discoState = loadDisco() || {
+artists: DEFAULT_ARTISTS.map(([name, aliases]) =>
+({ name, aliases, artistId: null, artistName: "", catalog: null, fetchedAt: null, mode: null})),
+merge: true, threshold: 30000, sort: "default", trackSort: "catalog",
+listened: {}, historyMeta: null
+};
+let discoSelected = null;
+let discoTab = "unheard";
+let fetchAbort = false;
+
+function loadDisco(){
+try { const raw = localStorage.getItem(LS_KEY); return raw? JSON.parse(raw): null;}
+catch(e){ return null;}
+}
+function saveDisco(){
+try { localStorage.setItem(LS_KEY, JSON.stringify(discoState));}
+catch(e){ setDiscoStatus("dStatus", "保存容量が足りないため、一部のデータを保存できませんでした。", true);}
+}
+function setDiscoStatus(id, msg, isErr){
+const el = d$(id); if(!el) return;
+el.textContent = msg || ""; el.classList.toggle("err", !!isErr);
+el.style.color = isErr? "var(--accent)": "";
+}
+function artistByName(name){ return discoState.artists.find(a => a.name === name);}
+
+function aliasIndex(){
+const map = new Map();
+for (const a of discoState.artists){
+map.set(normalizeArtist(a.name), a.name);
+for (const al of a.aliases || []) map.set(normalizeArtist(al), a.name);
+if (a.artistName) map.set(normalizeArtist(a.artistName), a.name);
+}
+return map;
+}
+/* 共有集計から「聴いた曲」を導出する。再パースはしない */
+function syncListenedFromAgg(){
+if (!agg) return;
+const idx = aliasIndex();
+const listened = {};
+for (const tr of agg.tracks){
+const owner = idx.get(normalizeArtist(tr.a));
+if (!owner) continue;
+const bucket = listened[owner] || (listened[owner] = {});
+const rec = bucket[tr.t] || (bucket[tr.t] = [0, 0]);
+rec[0] += tr.n;
+const mx = tr.maxMs || (tr.n? Math.round(tr.ms / tr.n): 0);
+if (mx > rec[1]) rec[1] = mx;
+}
+discoState.listened = listened;
+discoState.historyMeta = { entries: agg.total,
+tracks: Object.values(listened).reduce((s, b) => s + Object.keys(b).length, 0),
+label: agg.source || ""};
+saveDisco();
+}
+function listenedMap(artist){
+const raw = discoState.listened[artist.name] || {};
+const map = new Map();
+for (const [title, rec] of Object.entries(raw)){
+const key = normalizeTitle(title, discoState.merge);
+if (!key) continue;
+const cur = map.get(key);
+if (cur){ cur.plays += rec[0]; cur.maxMs = Math.max(cur.maxMs, rec[1]);}
+else map.set(key, { plays: rec[0], maxMs: rec[1]});
+}
+return map;
+}
+function rateOf(artist){
+if (!artist.catalog) return null;
+return computeRate(artist.catalog, listenedMap(artist), discoState.merge, discoState.threshold);
+}
+function renderDiscoList(){
+const rows = discoState.artists.map(a => ({ a, r: rateOf(a)}));
+const s = discoState.sort;
+if (s === "rateDesc") rows.sort((x,y) => (y.r?.rate ?? -1) - (x.r?.rate ?? -1));
+if (s === "rateAsc") rows.sort((x,y) => (x.r?.rate ?? 2) - (y.r?.rate ?? 2));
+if (s === "unheardDesc") rows.sort((x,y) => (y.r?.unheardCount ?? -1) - (x.r?.unheardCount ?? -1));
+d$("artistList").innerHTML = rows.map(({a, r}) => {
+const listenedCount = Object.keys(discoState.listened[a.name] || {}).length;
+const meta = a.catalog
+? `${r.heardCount} / ${r.total}曲 ・ 未聴${r.unheardCount}曲` +
+(a.fetchedAt? ` ・ カタログ ${a.fetchedAt.slice(0,10)}取得`: "")
+: (listenedCount? `聴いた曲 ${listenedCount}曲 ・ カタログ未取得`: "カタログ未取得");
+const rate = r && r.rate !== null? Math.round(r.rate * 100) + "%": "—";
+const width = r && r.rate !== null? Math.round(r.rate * 100): 0;
+return `<li><button type="button" class="artist" data-name="${esc(a.name)}">
+<span><span class="name">${esc(a.name)}</span><br><span class="meta">${esc(meta)}</span></span>
+<span class="rate">${rate}</span>
+<span class="ratebar${width===100?" full":""}" aria-hidden="true"><i style="transform:scaleX(${r && r.rate !== null? r.rate: 0})"></i></span>
+</button></li>`;
+}).join("");
+for (const btn of d$("artistList").querySelectorAll(".artist"))
+btn.addEventListener("click", () => openDiscoDetail(btn.dataset.name));
+}
+function openDiscoDetail(name){
+discoSelected = name;
+const a = artistByName(name);
+d$("detail").hidden = false;
+d$("dName").textContent = a.name;
+d$("cands").innerHTML = "";
+setDiscoStatus("dStatus", a.artistId
+? `カタログ取得先: ${a.artistName || a.name}（Apple Music）`: "");
+renderDiscoDetail();
+d$("detail").scrollIntoView({ behavior: "smooth", block: "start"});
+}
+function renderDiscoDetail(){
+const a = artistByName(discoSelected);
+if (!a) return;
+const r = rateOf(a);
+d$("dRate").textContent = r && r.rate !== null? Math.round(r.rate * 100) + "%": "—";
+const dBar = d$("dBar");
+dBar.classList.toggle("full", !!(r && r.rate === 1));
+dBar.firstElementChild.style.transform = `scaleX(${r && r.rate !== null? r.rate: 0})`;
+d$("dCounts").textContent = r
+? `${r.heardCount} / ${r.total}曲を聴きました（未聴${r.unheardCount}曲）`
+: "カタログを取得すると制覇率が出ます";
+for (const b of d$("detail").querySelectorAll(".seg button"))
+b.setAttribute("aria-pressed", String(b.dataset.tab === discoTab));
+const body = d$("tabBody");
+if (!a.catalog){ body.innerHTML = `<p class="sub">まだカタログがありません。上の「カタログを取得」を押すか、曲名リストを貼ってください。</p>`; return;}
+if (discoTab === "albums"){
+const rows = albumRates(a.catalog, listenedMap(a), discoState.merge, discoState.threshold);
+body.innerHTML = `<table><thead><tr><th>アルバム</th><th class="num">年</th>
+<th class="num">聴いた / 全曲</th><th class="num">制覇率</th></tr></thead><tbody>` +
+rows.map(x => `<tr><td>${esc(x.album)}</td><td class="num">${esc(x.year)}</td>
+<td class="num">${x.heard} / ${x.total}</td>
+<td class="num">${x.rate === null? "—": Math.round(x.rate*100) + "%"}</td></tr>`).join("") +
+`</tbody></table>`;
+return;
+}
+const items = sortTracks(discoTab === "unheard"? r.unheard: r.heard, discoState.trackSort);
+if (!items.length){
+body.innerHTML = `<p class="sub">${discoTab === "unheard"? "未聴曲はありません。全曲制覇です。": "まだ聴いた曲がありません。データタブで履歴を読み込むか、「聴いた」の基準を下げてみてください。"}</p>`;
+return;
+}
+body.innerHTML = `<ul class="tracks">` + items.map(x =>
+`<li><span>${esc(x.t)}${x.a? `<br><span class="alb">${esc(x.a)}${x.y? " ・ " + esc(x.y): ""}</span>`: ""}</span>
+<span class="plays">${x.plays? x.plays + "回再生": ""}</span></li>`).join("") + `</ul>`;
+}
+function renderDiscoAll(){
+renderDiscoList();
+if (discoSelected && !d$("detail").hidden) renderDiscoDetail();
+}
+
+const ITUNES = "https://itunes.apple.com";
+async function itunesJson(path){
+const res = await fetch(ITUNES + path);
+if (!res.ok) throw new Error("APIエラー (" + res.status + ")");
+return res.json();
+}
+async function searchCandidates(artist){
+const q = encodeURIComponent(artist.name);
+const data = await itunesJson(`/search?term=${q}&media=music&entity=musicArtist&limit=10&country=JP`);
+return (data.results || []).filter(r => r.wrapperType === "artist");
+}
+function sleep(ms){ return new Promise(r => setTimeout(r, ms));}
+async function fetchCatalog(artist, mode){
+fetchAbort = false;
+d$("cancelBtn").hidden = false;
+d$("fetchBtn").disabled = true;
+const bar = d$("fetchProgress"); bar.style.display = "block";
+const fill = bar.querySelector("i");
+try {
+if (!artist.artistId){
+setDiscoStatus("dStatus", "アーティストを検索しています…");
+const cands = await searchCandidates(artist);
+if (!cands.length) throw new Error("Apple Musicでアーティストが見つかりませんでした。手貼りリストを使ってください。");
+const exact = cands.filter(c =>
+normalizeArtist(c.artistName) === normalizeArtist(artist.name) ||
+(artist.aliases || []).some(al => normalizeArtist(al) === normalizeArtist(c.artistName)));
+if (exact.length === 1){
+artist.artistId = exact[0].artistId; artist.artistName = exact[0].artistName;
+} else {
+d$("cands").innerHTML = `<p class="sub">同名候補があります。取得先を選んでください。</p>` +
+cands.map((c, i) => `<button type="button" data-i="${i}">${esc(c.artistName)}
+<span class="note">（${esc(c.primaryGenreName || "ジャンル不明")}）</span></button>`).join("");
+setDiscoStatus("dStatus", "候補を選ぶと取得を続けます。");
+await new Promise(resolve => {
+for (const b of d$("cands").querySelectorAll("button"))
+b.addEventListener("click", () => {
+const c = cands[Number(b.dataset.i)];
+artist.artistId = c.artistId; artist.artistName = c.artistName;
+d$("cands").innerHTML = ""; resolve();
+});
+});
+}
+saveDisco();
+}
+const songs = new Map();
+const addSong = (t, a, y) => {
+if (!t) return;
+const key = normalizeTitle(t, false);
+if (key && !songs.has(key)) songs.set(key, { t, a: a || "", y: y || ""});
+};
+setDiscoStatus("dStatus", "作品一覧を取得しています…");
+const albumsData = await itunesJson(
+`/lookup?id=${artist.artistId}&entity=album&limit=200&country=JP`);
+let collections = (albumsData.results || [])
+.filter(r => r.wrapperType === "collection" && r.collectionId);
+if (mode === "standard")
+collections = collections.filter(c => (c.trackCount || 0) >= 4);
+try {
+const pop = await itunesJson(
+`/lookup?id=${artist.artistId}&entity=song&limit=200&country=JP`);
+for (const r of pop.results || [])
+if (r.wrapperType === "track")
+addSong(r.trackName, r.collectionName, (r.releaseDate || "").slice(0, 4));
+} catch(e){ /* album pass still runs */}
+let errors = 0;
+for (let i = 0; i < collections.length; i++){
+if (fetchAbort) throw new Error("取得を中止しました（途中までの結果は保存していません）");
+const c = collections[i];
+fill.style.width = Math.round((i + 1) / Math.max(1, collections.length) * 100) + "%";
+setDiscoStatus("dStatus", `取得中… ${i + 1} / ${collections.length} 作品（${songs.size}曲）`);
+try {
+const data = await itunesJson(
+`/lookup?id=${c.collectionId}&entity=song&limit=200&country=JP`);
+for (const r of data.results || [])
+if (r.wrapperType === "track")
+addSong(r.trackName, r.collectionName || c.collectionName,
+(r.releaseDate || c.releaseDate || "").slice(0, 4));
+} catch(e){
+errors++;
+await sleep(2500);
+}
+await sleep(400);
+}
+if (!songs.size) throw new Error("曲が取得できませんでした");
+artist.catalog = [...songs.values()];
+artist.fetchedAt = new Date().toISOString();
+artist.mode = mode;
+saveDisco(); renderDiscoAll();
+setDiscoStatus("dStatus",
+`カタログ ${artist.catalog.length}曲を取得しました` +
+(errors? `（${errors}作品は取得失敗。再取得で補えます）`: "") + "。");
+} catch(err){
+setDiscoStatus("dStatus", err.message || "取得に失敗しました", true);
+} finally {
+d$("cancelBtn").hidden = true;
+d$("fetchBtn").disabled = false;
+setTimeout(() => { bar.style.display = "none"; fill.style.width = "0";}, 600);
+}
+}
+
+function downloadFile(name, text, type){
+const a = document.createElement("a");
+a.href = URL.createObjectURL(new Blob([text], { type}));
+a.download = name; a.click();
+setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function unheardList(){
+const a = artistByName(discoSelected);
+return a && a.catalog? sortTracks(rateOf(a).unheard, discoState.trackSort): [];
+}
+
+/* ---------- 制覇率の操作 ---------- */
+d$("threshold").value = String(discoState.threshold);
+d$("threshold").addEventListener("change", e => {
+discoState.threshold = Number(e.target.value); saveDisco(); renderDiscoAll();
+});
+d$("mergeToggle").checked = discoState.merge;
+d$("mergeToggle").addEventListener("change", e => {
+discoState.merge = e.target.checked; saveDisco(); renderDiscoAll();
+});
+d$("sortSel").value = discoState.sort;
+d$("sortSel").addEventListener("change", e => {
+discoState.sort = e.target.value; saveDisco(); renderDiscoList();
+});
+d$("addName").addEventListener("keydown", e => { if (e.isComposing || e.keyCode === 229) e.preventDefault();});
+d$("addForm").addEventListener("submit", e => {
+e.preventDefault();
+const name = d$("addName").value.trim();
+if (!name) return;
+if (!artistByName(name)){
+discoState.artists.push({ name, aliases: [], artistId: null, artistName: "",
+catalog: null, fetchedAt: null, mode: null});
+saveDisco(); renderDiscoList();
+}
+d$("addName").value = "";
+openDiscoDetail(name);
+});
+d$("dClose").addEventListener("click", () => { d$("detail").hidden = true; discoSelected = null;});
+for (const b of d$("detail").querySelectorAll(".seg button"))
+b.addEventListener("click", () => { discoTab = b.dataset.tab; renderDiscoDetail();});
+d$("trackSort").value = discoState.trackSort || "catalog";
+d$("trackSort").addEventListener("change", e => {
+discoState.trackSort = e.target.value; saveDisco(); renderDiscoDetail();
+});
+d$("fetchBtn").addEventListener("click", () => {
+const a = artistByName(discoSelected);
+if (a) fetchCatalog(a, d$("fetchMode").value);
+});
+d$("cancelBtn").addEventListener("click", () => { fetchAbort = true;});
+d$("manualBtn").addEventListener("click", () => {
+const a = artistByName(discoSelected);
+if (!a) return;
+const items = d$("manualText").value.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+.map(line => {
+const parts = line.split(/\s+\/\s+|\t/);
+return { t: parts[0].trim(), a: (parts[1] || "").trim(), y: ""};
+});
+if (!items.length){ setDiscoStatus("dStatus", "曲名が入力されていません", true); return;}
+a.catalog = items; a.fetchedAt = new Date().toISOString(); a.mode = "manual";
+saveDisco(); renderDiscoAll();
+setDiscoStatus("dStatus", `手貼りリスト ${items.length}曲をカタログにしました。`);
+});
+d$("exportTxt").addEventListener("click", () => {
+const list = unheardList();
+if (!list.length){ setDiscoStatus("dStatus", "未聴曲がありません"); return;}
+downloadFile(`${discoSelected}-未聴曲.txt`,
+list.map(x => x.t + (x.a? ` / ${x.a}`: "")).join("\n") + "\n", "text/plain");
+});
+d$("exportCsv").addEventListener("click", () => {
+const list = unheardList();
+if (!list.length){ setDiscoStatus("dStatus", "未聴曲がありません"); return;}
+const q = s => `"${String(s).replace(/"/g, '""')}"`;
+downloadFile(`${discoSelected}-未聴曲.csv`,
+"﻿曲名,アルバム,年\n" + list.map(x => [q(x.t), q(x.a || ""), q(x.y || "")].join(",")).join("\n") + "\n",
+"text/csv");
+});
+d$("copyUnheard").addEventListener("click", async () => {
+const list = unheardList();
+if (!list.length){ setDiscoStatus("dStatus", "未聴曲がありません"); return;}
+try {
+await navigator.clipboard.writeText(list.map(x => x.t).join("\n"));
+setDiscoStatus("dStatus", `未聴曲 ${list.length}曲をコピーしました。`);
+} catch(e){ setDiscoStatus("dStatus", "コピーできませんでした", true);}
+});
+d$("resetCatalog").addEventListener("click", () => {
+const a = artistByName(discoSelected);
+if (!a) return;
+a.catalog = null; a.fetchedAt = null; a.mode = null;
+saveDisco(); renderDiscoAll();
+setDiscoStatus("dStatus", "カタログを消しました。");
+});
+d$("removeArtist").addEventListener("click", () => {
+discoState.artists = discoState.artists.filter(a => a.name !== discoSelected);
+delete discoState.listened[discoSelected];
+discoSelected = null; d$("detail").hidden = true;
+saveDisco(); renderDiscoList();
+});
+renderDiscoAll();
+</script>
+</body>
+</html>
