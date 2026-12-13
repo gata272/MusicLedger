@@ -148,6 +148,21 @@ button.linkbtn:active{transform:none;background:var(--surface2)}
 .detailbox{border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
 input[type=search]{font:inherit;color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px;font-size:16px;flex:1;min-width:180px}
 @media(max-width:560px){.dock button{padding:6px 10px;font-size:14px}.big{font-size:32px}}
+
+/* 折りたたみ */
+.fold-head{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 2px;border:0;border-radius:8px;background:transparent;text-align:left;font-weight:600}
+.fold-head:active{transform:none;background:var(--surface2)}
+@media (hover:hover){.fold-head:hover{background:var(--surface2)}}
+.fold-title{flex:1;min-width:0}
+.fold-meta{color:var(--muted);font-size:12px;font-weight:400;white-space:nowrap}
+.fold-chev{flex:0 0 auto;width:8px;height:8px;margin:0 4px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s var(--ease)}
+.fold-head[aria-expanded=false] .fold-chev{transform:rotate(-45deg)}
+.fold-body[hidden]{display:none}
+h2.fold-h,h3.fold-h{margin-bottom:0}
+h3.fold-h{margin-top:10px}
+section.fold-closed{padding-bottom:6px}
+summary::marker{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.fold-chev{transition:none}}
 </style>
 </head>
 <body>
@@ -1851,6 +1866,130 @@ discoSelected = null; d$("detail").hidden = true;
 saveDisco(); renderDiscoList();
 });
 renderDiscoAll();
+</script>
+
+<script>
+"use strict";
+/* セクション折りたたみ。開閉状態はlocalStorageに保存する。 */
+(function(){
+var LS="musicledger-fold-v1";
+var state={};
+try{state=JSON.parse(localStorage.getItem(LS)||"{}")||{}}catch(e){state={}}
+function save(){try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}}
+var DEFAULT_CLOSED={"stats:アーティスト一覧":true};
+function isOpen(id){return id in state?!!state[id]:!DEFAULT_CLOSED[id]}
+var folds=[]; /* {id,btn,body,section} */
+var foldSeq=0;
+function countMeta(body){
+  var n=body.querySelectorAll("tbody tr").length;
+  if(n)return n+"件";
+  n=body.querySelectorAll("ul.artists>li,ul.artistlist>li,ul.tracks>li,ol.plays>li").length;
+  if(n)return n+"件";
+  n=body.querySelectorAll(".era").length;
+  if(n)return n+"件";
+  return "";
+}
+function apply(f){
+  var open=isOpen(f.id);
+  f.btn.setAttribute("aria-expanded",open?"true":"false");
+  f.body.hidden=!open;
+  if(f.section)f.section.classList.toggle("fold-closed",!open);
+  var meta=countMeta(f.body);
+  if(f.meta.textContent!==meta)f.meta.textContent=meta;
+}
+function makeFold(id,heading,body,section){
+  var title=heading.textContent.trim();
+  heading.textContent="";
+  heading.classList.add("fold-h");
+  var btn=document.createElement("button");
+  btn.type="button";btn.className="fold-head";
+  if(!body.id)body.id="fold-body-"+(++foldSeq);
+  btn.setAttribute("aria-controls",body.id);
+  var t=document.createElement("span");t.className="fold-title";t.textContent=title;
+  var meta=document.createElement("span");meta.className="fold-meta";
+  var chev=document.createElement("span");chev.className="fold-chev";chev.setAttribute("aria-hidden","true");
+  btn.appendChild(t);btn.appendChild(meta);btn.appendChild(chev);
+  heading.appendChild(btn);
+  body.classList.add("fold-body");
+  var f={id:id,btn:btn,body:body,meta:meta,section:section||null};
+  btn.addEventListener("click",function(){state[id]=!isOpen(id);save();apply(f)});
+  folds.push(f);apply(f);
+  return f;
+}
+function wrapAfter(heading){
+  var body=document.createElement("div");
+  var n=heading.nextSibling;
+  while(n){var next=n.nextSibling;body.appendChild(n);n=next}
+  heading.parentNode.insertBefore(body,heading.nextSibling);
+  return body;
+}
+/* 静的セクション(h2)。統計のランキングは操作部を含むため対象外(配下のh3を個別に畳む) */
+document.querySelectorAll("section").forEach(function(sec){
+  if(sec.id==="disco-detail")return;
+  var h2=sec.querySelector(":scope > h2");
+  if(!h2||h2.textContent.trim()==="ランキング")return;
+  var id="sec:"+(sec.id||h2.textContent.trim());
+  makeFold(id,h2,wrapAfter(h2),sec);
+});
+/* 制覇率詳細のh3(カタログ/曲の一覧) */
+(function(){
+  var sec=document.getElementById("disco-detail");if(!sec)return;
+  Array.prototype.slice.call(sec.querySelectorAll(":scope > h3")).forEach(function(h3){
+    var body=document.createElement("div");
+    var n=h3.nextSibling;
+    while(n&&!(n.nodeType===1&&n.tagName==="H3")){var next=n.nextSibling;body.appendChild(n);n=next}
+    sec.insertBefore(body,h3.nextSibling);
+    makeFold("disco:"+h3.textContent.trim(),h3,body,null);
+  });
+})();
+/* アーティスト一覧(最大50組)は見出しを付けて既定で閉じる */
+(function(){
+  var out=document.getElementById("artistListOut");if(!out)return;
+  var h3=document.createElement("h3");h3.textContent="アーティスト一覧";
+  out.parentNode.insertBefore(h3,out);
+  var f=makeFold("stats:アーティスト一覧",h3,out,null);
+  var search=document.getElementById("artistSearch");
+  if(search)search.addEventListener("input",function(){
+    if(search.value.trim()&&!isOpen(f.id)){state[f.id]=true;save();apply(f)}
+  });
+})();
+/* 動的描画されるh3(ランキング・グラフ・スキップ表・詳細内) */
+function foldH3s(container,prefix){
+  if(!container)return;
+  Array.prototype.slice.call(container.querySelectorAll(":scope > h3")).forEach(function(h3){
+    if(h3.classList.contains("fold-h"))return;
+    var body=document.createElement("div");
+    var n=h3.nextSibling;
+    while(n&&!(n.nodeType===1&&n.tagName==="H3")){var next=n.nextSibling;body.appendChild(n);n=next}
+    container.insertBefore(body,h3.nextSibling);
+    var key=h3.textContent.trim().replace(/（[^）]*）/g,"");
+    makeFold(prefix+":"+key,h3,body,null);
+  });
+}
+function scan(){
+  foldH3s(document.getElementById("statsOut"),"stats");
+  foldH3s(document.getElementById("skipOut"),"skip");
+  var detail=document.querySelector("#detailOut .detailbox");
+  if(detail)foldH3s(detail,"detail");
+  folds=folds.filter(function(f){return document.contains(f.btn)});
+  folds.forEach(apply);
+}
+var queued=false;
+new MutationObserver(function(){
+  if(queued)return;queued=true;
+  requestAnimationFrame(function(){queued=false;scan()});
+}).observe(document.body,{childList:true,subtree:true});
+/* 目次・掘り起こしから飛ぶときは対象セクションを開く */
+document.addEventListener("click",function(e){
+  var a=e.target.closest?e.target.closest('a[href^="#"]'):null;
+  if(!a)return;
+  var id="sec:"+a.getAttribute("href").slice(1);
+  if(id in DEFAULT_CLOSED||folds.some(function(f){return f.id===id})){
+    if(!isOpen(id)){state[id]=true;save();folds.forEach(apply)}
+  }
+});
+scan();
+})();
 </script>
 </body>
 </html>
