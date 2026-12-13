@@ -140,6 +140,15 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 .rankbar{height:6px;background:var(--surface2);border-radius:3px;overflow:hidden;min-width:64px}
 .rankbar i{display:block;height:100%;background:var(--muted);opacity:.55}
 .rankbar i.top{background:var(--accent);opacity:1}
+button.linkbtn{border:0;background:transparent;padding:8px 0;text-align:left;border-radius:8px;width:100%}
+button.linkbtn:active{transform:none;background:var(--surface2)}
+.artistlist{list-style:none;margin:8px 0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:20px}
+.artistlist li{border-bottom:1px solid var(--line)}
+.artistlist li:last-child{border-bottom:0}
+.artistlist button{display:grid;grid-template-columns:1fr auto;gap:8px 16px;width:100%;text-align:left;border:0;border-radius:0;background:transparent;padding:12px 16px}
+.artistlist button:active{transform:none;background:var(--surface2)}
+.detailbox{border-top:1px solid var(--line);margin-top:24px;padding-top:16px}
+input[type=search]{font:inherit;color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 16px;min-height:44px;font-size:16px;flex:1;min-width:180px}
 @media(max-width:560px){.dock button{padding:8px 10px;font-size:14px}.big{font-size:40px}}
 </style>
 </head>
@@ -164,6 +173,21 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 <label for="yearSel">年別</label>
 <select id="yearSel"><option value="">年を選ぶ</option></select>
 </div>
+<div class="controls">
+<label for="customFrom">開始日</label>
+<input type="date" id="customFrom">
+<label for="customTo">終了日</label>
+<input type="date" id="customTo">
+<button type="button" id="customApply">この期間で見る</button>
+<button type="button" id="customClear" hidden>期間指定を解除</button>
+</div>
+<p class="status" id="periodStatus" role="status"></p>
+<div class="controls">
+<label for="artistSearch">アーティスト</label>
+<input type="search" id="artistSearch" placeholder="アーティスト名で絞り込む" autocomplete="off">
+</div>
+<div id="artistListOut"></div>
+<div id="detailOut"></div>
 <div id="statsOut"><p class="empty">データタブで履歴を読み込むと、ここにランキングが並びます。</p></div>
 </section>
 </div>
@@ -276,7 +300,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 </select>
 <button id="disco-cancelBtn" type="button" hidden>取得を中止</button>
 </div>
-<p class="note">標準はアルバム（4曲以上）と人気曲200曲、完全はシングルのカップリングまで含めます。完全は作品数だけ通信するので時間がかかります。取得済みの場合は再取得になります。</p>
+<p class="note">標準はアルバム（4曲以上）と人気曲200曲、完全はシングルのカップリングまで含めます。完全は作品数だけ通信するので時間がかかります。Apple側の制限を避けるため作品ごとに3秒空け、制限にかかったら待って自動で再試行します。中止・失敗しても途中までは保存され、再取得で続きから取得します。</p>
 <div class="progress" id="disco-fetchProgress"><i></i></div>
 <div class="cands" id="disco-cands"></div>
 
@@ -549,6 +573,75 @@ function daySummary(agg,dk){
   Object.keys(byArtist).forEach(function(k){if(byArtist[k]>topMs){topMs=byArtist[k];topArtist=k}});
   var longest=plays.slice().sort(function(x,y){return y.ms-x.ms})[0]||null;
   return {date:dk,plays:plays,totalMs:totalMs,topArtist:topArtist,longest:longest};
+}
+
+function inRange(dk,from,to){return dk>=from&&dk<=to}
+function periodStats(agg,from,to){
+  var trackMap={},artistMap={},albumMap={},months={},hours=new Array(24).fill(0),
+      weekdays=new Array(7).fill(0),total=0,totalMs=0;
+  Object.keys(agg.days).forEach(function(dk){
+    if(!inRange(dk,from,to))return;
+    var wd=new Date(dk+"T12:00:00").getDay();
+    agg.days[dk].forEach(function(p){
+      var tr=agg.tracks[p[1]],ms=p[2];
+      total++;totalMs+=ms;
+      var t=trackMap[p[1]]||(trackMap[p[1]]={idx:p[1],t:tr.t,a:tr.a,al:tr.al||"",n:0,ms:0,sk:0});
+      t.n++;t.ms+=ms;if(p[3])t.sk++;
+      var ar=artistMap[tr.a]||(artistMap[tr.a]={name:tr.a,n:0,ms:0,sk:0});
+      ar.n++;ar.ms+=ms;if(p[3])ar.sk++;
+      if(tr.al){
+        var alb=albumMap[tr.al+"\u0001"+tr.a]||(albumMap[tr.al+"\u0001"+tr.a]={album:tr.al,a:tr.a,n:0,ms:0});
+        alb.n++;alb.ms+=ms;
+      }
+      var mk=dk.slice(0,7);months[mk]=(months[mk]||0)+ms;
+      hours[Math.floor(p[0]/60)%24]+=ms;weekdays[wd]+=ms;
+    });
+  });
+  function sorted(map){return Object.keys(map).map(function(k){return map[k]})
+    .sort(function(x,y){return y.ms-x.ms||y.n-x.n})}
+  return {from:from,to:to,total:total,totalMs:totalMs,tracks:sorted(trackMap),
+    artists:sorted(artistMap),albums:sorted(albumMap),months:months,hours:hours,weekdays:weekdays};
+}
+function artistStats(agg,name,from,to){
+  var trackMap={},albumMap={},months={},hours=new Array(24).fill(0),total=0,totalMs=0,sk=0,firstDay=null,lastDay=null;
+  Object.keys(agg.days).sort().forEach(function(dk){
+    if(!inRange(dk,from,to))return;
+    agg.days[dk].forEach(function(p){
+      var tr=agg.tracks[p[1]];if(tr.a!==name)return;
+      var ms=p[2];total++;totalMs+=ms;if(p[3])sk++;
+      if(!firstDay)firstDay=dk;lastDay=dk;
+      var t=trackMap[p[1]]||(trackMap[p[1]]={idx:p[1],t:tr.t,a:tr.a,al:tr.al||"",n:0,ms:0,sk:0});
+      t.n++;t.ms+=ms;if(p[3])t.sk++;
+      if(tr.al){var alb=albumMap[tr.al]||(albumMap[tr.al]={album:tr.al,a:name,n:0,ms:0});alb.n++;alb.ms+=ms}
+      var mk=dk.slice(0,7);months[mk]=(months[mk]||0)+ms;
+      hours[Math.floor(p[0]/60)%24]+=ms;
+    });
+  });
+  function sorted(map){return Object.keys(map).map(function(k){return map[k]})
+    .sort(function(x,y){return y.ms-x.ms||y.n-x.n})}
+  var overall=null;
+  agg.artists.forEach(function(a){if(a.name===name)overall=a});
+  return {name:name,total:total,totalMs:totalMs,sk:sk,firstDay:firstDay,lastDay:lastDay,
+    tracks:sorted(trackMap),albums:sorted(albumMap),months:months,hours:hours,overall:overall};
+}
+function trackStats(agg,idx,from,to){
+  var months={},hours=new Array(24).fill(0),total=0,totalMs=0,sk=0,firstDay=null,lastDay=null;
+  Object.keys(agg.days).sort().forEach(function(dk){
+    if(!inRange(dk,from,to))return;
+    agg.days[dk].forEach(function(p){
+      if(p[1]!==idx)return;
+      total++;totalMs+=p[2];if(p[3])sk++;
+      if(!firstDay)firstDay=dk;lastDay=dk;
+      var mk=dk.slice(0,7);months[mk]=(months[mk]||0)+p[2];
+      hours[Math.floor(p[0]/60)%24]+=p[2];
+    });
+  });
+  return {idx:idx,track:agg.tracks[idx]||null,total:total,totalMs:totalMs,sk:sk,
+    firstDay:firstDay,lastDay:lastDay,months:months,hours:hours};
+}
+function itunesRetryDelay(status,attempt){
+  if((status===403||status===429)&&attempt<3)return [10000,20000,40000][attempt];
+  return null;
 }
 /*CORE_END*/
 </script>
@@ -1123,9 +1216,11 @@ document.querySelectorAll(".dock button").forEach(function(b){
 function goData(){ showTab("data"); }
 
 /* ---------- 統計 ---------- */
-var periodMode="all", periodYear="";
+var periodMode="all", periodYear="", periodCustom=null, selectedArtist="", lastPeriod=null;
 function periodRange(){
   if(!agg) return null;
+  if(periodCustom) return {from:periodCustom.from,to:periodCustom.to,
+    label:periodCustom.from.replace(/-/g,"/")+" 〜 "+periodCustom.to.replace(/-/g,"/")};
   var last=new Date(agg.lastTs);
   if(periodYear){
     return {from:periodYear+"-01-01", to:periodYear+"-12-31", label:periodYear+"年"};
@@ -1138,35 +1233,10 @@ function periodRange(){
 }
 function periodAgg(){
   var r=periodRange(); if(!r) return null;
-  var trackMap={}, artistMap={}, albumMap={}, months={}, hours=new Array(24).fill(0),
-      weekdays=new Array(7).fill(0), total=0, totalMs=0;
-  Object.keys(agg.days).forEach(function(dk){
-    if(dk<r.from||dk>r.to) return;
-    var wd=new Date(dk+"T12:00:00").getDay();
-    agg.days[dk].forEach(function(p){
-      var tr=agg.tracks[p[1]], ms=p[2];
-      total++; totalMs+=ms;
-      var t=trackMap[p[1]]||(trackMap[p[1]]={t:tr.t,a:tr.a,n:0,ms:0});
-      t.n++; t.ms+=ms;
-      var ar=artistMap[tr.a]||(artistMap[tr.a]={name:tr.a,n:0,ms:0});
-      ar.n++; ar.ms+=ms;
-      if(tr.al){
-        var alb=albumMap[tr.al+""+tr.a]||(albumMap[tr.al+""+tr.a]={album:tr.al,a:tr.a,n:0,ms:0});
-        alb.n++; alb.ms+=ms;
-      }
-      var mk=dk.slice(0,7);
-      months[mk]=(months[mk]||0)+ms;
-      hours[Math.floor(p[0]/60)%24]+=ms;
-      weekdays[wd]+=ms;
-    });
-  });
-  function top(map,limit){
-    return Object.keys(map).map(function(k){return map[k]})
-      .sort(function(x,y){return y.ms-x.ms||y.n-x.n}).slice(0,limit||30);
-  }
-  return {label:r.label,total:total,totalMs:totalMs,
-    tracks:top(trackMap),artists:top(artistMap),albums:top(albumMap),
-    months:months,hours:hours,weekdays:weekdays};
+  var p=periodStats(agg,r.from,r.to); p.label=r.label;
+  p.allArtists=p.artists; p.allTracks=p.tracks;
+  p.tracks=p.tracks.slice(0,30); p.artists=p.artists.slice(0,30); p.albums=p.albums.slice(0,30);
+  lastPeriod=p; return p;
 }
 function barChart(items,maxMs,labelFn){
   var W=832,H=140,padL=8,padR=8,baseY=112;
@@ -1211,10 +1281,14 @@ function renderStatsTab(){
     yearSel.value=cur;
   }
   if(!agg){
+    $("artistListOut").innerHTML="";$("detailOut").innerHTML="";
     out.innerHTML='<p class="empty">まだ履歴がありません。データタブで履歴を読み込むと、ここにランキングが並びます。</p>'+
       '<div class="row" style="margin-top:16px"><button type="button" class="primary" onclick="goData()">データタブで履歴を読み込む</button></div>';
     return;
   }
+  var firstDk=dateKeyOf(new Date(agg.firstTs)),lastDk=dateKeyOf(new Date(agg.lastTs));
+  ["customFrom","customTo"].forEach(function(id){var el=$(id);el.min=firstDk;el.max=lastDk;
+    if(!el.value)el.value=id==="customFrom"?firstDk:lastDk;});
   var p=periodAgg();
   var monthItems=Object.keys(p.months).sort().map(function(mk){return {label:fmtMonth(mk),ms:p.months[mk],mk:mk}});
   var monthMax=monthItems.reduce(function(s,x){return Math.max(s,x.ms)},0);
@@ -1225,18 +1299,95 @@ function renderStatsTab(){
   var wdMax=Math.max.apply(null,p.weekdays.concat([0]));
   out.innerHTML=
     '<p class="sub">'+esc(p.label)+"："+p.total.toLocaleString()+"件・合計"+fmtHours(p.totalMs)+"</p>"+
-    rankTable("曲ランキング",p.tracks,nameCell)+
-    rankTable("アーティストランキング",p.artists,function(r){return "<b>"+esc(r.name)+"</b>"})+
-    rankTable("アルバムランキング",p.albums,function(r){return "<b>"+esc(r.album)+'</b><br><span class="note">'+esc(r.a)+"</span>"})+
+    rankTable("曲ランキング（曲名を選ぶと詳細）",p.tracks,function(r){return '<button type="button" class="linkbtn" data-track="'+r.idx+'">'+nameCell(r)+"</button>"})+
+    rankTable("アーティストランキング（名前を選ぶと詳細）",p.artists,function(r){return '<button type="button" class="linkbtn" data-artist="'+encodeURIComponent(r.name)+'"><b>'+esc(r.name)+"</b></button>"})+
+    rankTable("アルバムランキング",p.albums,function(r){return '<button type="button" class="linkbtn" data-artist="'+encodeURIComponent(r.a)+'"><b>'+esc(r.album)+'</b><br><span class="note">'+esc(r.a)+"</span></button>"})+
     "<h3>月別再生時間</h3>"+barChart(monthItems,monthMax,function(it){
       return it.mk.slice(5,7)==="01"?it.mk.slice(0,4)+"年":""})+
     "<h3>時間帯別再生時間</h3>"+barChart(hourItems,hourMax,function(it){
       return it.h%3===0?it.h+"時":""})+
     "<h3>曜日別再生時間</h3>"+barChart(wdItems,wdMax,function(it){return it.label});
+  renderArtistList();
+  if(selectedArtist) renderArtistDetail(selectedArtist,false);
 }
+
+function monthChart(months){
+  var items=Object.keys(months).sort().map(function(mk){return {label:fmtMonth(mk),ms:months[mk],mk:mk}});
+  var mx=items.reduce(function(s,x){return Math.max(s,x.ms)},0);
+  return items.length?barChart(items,mx,function(it){return it.mk.slice(5,7)==="01"?it.mk.slice(0,4)+"年":""}):'<p class="empty">この期間の再生はありません。</p>';
+}
+function hourChart(hours){
+  var items=hours.map(function(ms,h){return {label:h+"時",ms:ms,h:h}});
+  var mx=Math.max.apply(null,hours.concat([0]));
+  return barChart(items,mx,function(it){return it.h%3===0?it.h+"時":""});
+}
+function topHour(hours){var b=0;hours.forEach(function(ms,h){if(ms>hours[b])b=h});return hours[b]?b+"時台":"—"}
+function renderArtistList(){
+  var out=$("artistListOut"); if(!agg||!lastPeriod){out.innerHTML="";return}
+  var q=$("artistSearch").value.trim().toLowerCase();
+  var rows=lastPeriod.allArtists.filter(function(r){return !q||r.name.toLowerCase().indexOf(q)>=0}).slice(0,50);
+  if(!rows.length){out.innerHTML='<p class="empty">この期間・検索条件に合うアーティストはいません。検索語を変えるか、期間を広げてください。</p>';return}
+  out.innerHTML='<ul class="artistlist">'+rows.map(function(r){
+    return '<li><button type="button" data-artist="'+encodeURIComponent(r.name)+'"><span><b>'+esc(r.name)+'</b></span><span class="note">'+fmtHours(r.ms)+'・'+r.n.toLocaleString()+'回</span></button></li>';
+  }).join("")+"</ul>"+(lastPeriod.allArtists.length>rows.length&&!q?'<p class="note">再生時間の多い順に50組まで表示しています。検索で絞り込めます。</p>':"");
+}
+function renderArtistDetail(name,scroll){
+  selectedArtist=name;
+  var r=periodRange(); if(!r)return;
+  var d=artistStats(agg,name,r.from,r.to),out=$("detailOut");
+  var overall=d.overall?("全期間では"+fmtDate(d.overall.first)+"から"+fmtDate(d.overall.last)+"まで、"+fmtHours(d.overall.ms)+"・"+d.overall.n.toLocaleString()+"回。"):"";
+  out.innerHTML='<div class="detailbox"><div class="row" style="justify-content:space-between"><h3 style="margin:0">'+esc(name)+'</h3><button type="button" id="detailClose">詳細を閉じる</button></div>'+
+    '<p class="sub">'+esc(r.label)+'：'+fmtHours(d.totalMs)+'・'+d.total.toLocaleString()+'回'+
+    (d.total?"・スキップ率"+Math.round(d.sk/d.total*100)+"%":"")+
+    (d.firstDay?"・この期間の最初は"+d.firstDay.replace(/-/g,"/")+"、最後は"+d.lastDay.replace(/-/g,"/"):"")+
+    '・よく聴く時間帯は'+topHour(d.hours)+'。'+overall+'</p>'+
+    (d.total?rankTable("曲ランキング",d.tracks.slice(0,30),function(x){return '<button type="button" class="linkbtn" data-track="'+x.idx+'">'+nameCell(x)+"</button>"})+
+    rankTable("アルバム",d.albums.slice(0,30),function(x){return "<b>"+esc(x.album)+"</b>"})+
+    "<h3>月別再生時間</h3>"+monthChart(d.months)+
+    "<h3>時間帯別再生時間</h3>"+hourChart(d.hours)
+    :'<p class="empty">この期間にこのアーティストの再生はありません。期間を広げてください。</p>')+"</div>";
+  $("detailClose").addEventListener("click",function(){selectedArtist="";out.innerHTML=""});
+  if(scroll!==false)out.scrollIntoView({behavior:"smooth",block:"start"});
+}
+function renderTrackDetail(idx){
+  var r=periodRange(); if(!r)return;
+  var d=trackStats(agg,idx,r.from,r.to),out=$("detailOut"); if(!d.track)return;
+  var tr=d.track;
+  out.innerHTML='<div class="detailbox"><div class="row" style="justify-content:space-between"><h3 style="margin:0">'+esc(tr.t)+'</h3><button type="button" id="detailClose">詳細を閉じる</button></div>'+
+   '<p class="sub"><button type="button" class="linkbtn" style="width:auto" data-artist="'+encodeURIComponent(tr.a)+'">'+esc(tr.a)+'</button>'+
+   (tr.al?"・"+esc(tr.al):"")+'</p>'+
+   '<p class="sub">'+esc(r.label)+'：'+fmtHours(d.totalMs)+'・'+d.total.toLocaleString()+'回'+
+   (d.total?"・スキップ率"+Math.round(d.sk/d.total*100)+"%":"")+
+   (d.firstDay?"・この期間の最初は"+d.firstDay.replace(/-/g,"/")+"、最後は"+d.lastDay.replace(/-/g,"/"):"")+
+   '・よく聴く時間帯は'+topHour(d.hours)+'。全期間では'+fmtDate(tr.first)+'から'+fmtDate(tr.last)+'まで、'+fmtHours(tr.ms)+'・'+tr.n.toLocaleString()+'回。</p>'+
+   (d.total?"<h3>月別再生時間</h3>"+monthChart(d.months)+"<h3>時間帯別再生時間</h3>"+hourChart(d.hours)
+   :'<p class="empty">この期間の再生はありません。期間を広げてください。</p>')+"</div>";
+  $("detailClose").addEventListener("click",function(){out.innerHTML=""});
+  out.scrollIntoView({behavior:"smooth",block:"start"});
+}
+$("panel-stats").addEventListener("click",function(e){
+  var ab=e.target.closest("[data-artist]"),tb=e.target.closest("[data-track]");
+  if(tb){renderTrackDetail(Number(tb.dataset.track));return}
+  if(ab)renderArtistDetail(decodeURIComponent(ab.dataset.artist));
+});
+$("artistSearch").addEventListener("input",renderArtistList);
+$("customApply").addEventListener("click",function(){
+  var from=$("customFrom").value,to=$("customTo").value;
+  if(!from||!to){$("periodStatus").textContent="開始日と終了日の両方を選んでください。";return}
+  if(from>to){var t=from;from=to;to=t;$("customFrom").value=from;$("customTo").value=to}
+  periodCustom={from:from,to:to};periodYear="";$("yearSel").value="";
+  $("periodSeg").querySelectorAll("button").forEach(function(x){x.setAttribute("aria-pressed","false")});
+  $("customClear").hidden=false;$("periodStatus").textContent="";
+  renderStatsTab();
+});
+$("customClear").addEventListener("click",function(){
+  periodCustom=null;$("customClear").hidden=true;periodMode="all";
+  $("periodSeg").querySelectorAll("button").forEach(function(x){x.setAttribute("aria-pressed",String(x.dataset.period==="all"))});
+  renderStatsTab();
+});
 $("periodSeg").querySelectorAll("button").forEach(function(b){
   b.addEventListener("click",function(){
-    periodMode=b.dataset.period; periodYear=""; $("yearSel").value="";
+    periodMode=b.dataset.period; periodYear=""; periodCustom=null; $("customClear").hidden=true; $("yearSel").value="";
     $("periodSeg").querySelectorAll("button").forEach(function(x){
       x.setAttribute("aria-pressed",String(x===b))});
     renderStatsTab();
@@ -1245,7 +1396,7 @@ $("periodSeg").querySelectorAll("button").forEach(function(b){
 renderStatsTab();
 $("yearSel").addEventListener("change",function(e){
   periodYear=e.target.value;
-  if(periodYear){
+  if(periodYear){periodCustom=null;$("customClear").hidden=true;
     $("periodSeg").querySelectorAll("button").forEach(function(x){
       x.setAttribute("aria-pressed","false")});
   }
@@ -1487,14 +1638,30 @@ if (discoSelected && !d$("detail").hidden) renderDiscoDetail();
 }
 
 const ITUNES = "https://itunes.apple.com";
-async function itunesJson(path){
-const res = await fetch(ITUNES + path);
-if (!res.ok) throw new Error("APIエラー (" + res.status + ")");
-return res.json();
+async function itunesJson(path, onWait){
+for (let attempt = 0; ; attempt++){
+let res;
+try { res = await fetch(ITUNES + path); }
+catch(e){ throw new Error("通信に失敗しました。接続を確認して、少し待ってから再取得してください。"); }
+if (res.ok) return res.json();
+const delay = itunesRetryDelay(res.status, attempt);
+if (delay === null){
+if (res.status === 403 || res.status === 429)
+throw new Error("Apple側の利用制限にかかりました（" + res.status + "）。少し待ってから再取得してください。途中までの結果は保存されています。");
+throw new Error("APIエラー（" + res.status + "）。少し待ってから再取得してください。");
+}
+if (fetchAbort) throw new Error("取得を中止しました。途中までの結果は保存されています。");
+if (onWait) onWait(res.status, Math.round(delay / 1000), attempt + 1);
+await sleep(delay);
+if (fetchAbort) throw new Error("取得を中止しました。途中までの結果は保存されています。");
+}
+}
+function waitStatus(status, sec, nth){
+setDiscoStatus("dStatus", "制限のため待機中です（" + status + "）。" + sec + "秒後に自動で再試行します（" + nth + "回目）。");
 }
 async function searchCandidates(artist){
 const q = encodeURIComponent(artist.name);
-const data = await itunesJson(`/search?term=${q}&media=music&entity=musicArtist&limit=10&country=JP`);
+const data = await itunesJson(`/search?term=${q}&media=music&entity=musicArtist&limit=10&country=JP`, waitStatus);
 return (data.results || []).filter(r => r.wrapperType === "artist");
 }
 function sleep(ms){ return new Promise(r => setTimeout(r, ms));}
@@ -1531,6 +1698,17 @@ d$("cands").innerHTML = ""; resolve();
 saveDisco();
 }
 const songs = new Map();
+for (const item of artist.partial? (artist.catalog || []): [])
+if (item && item.t) songs.set(normalizeTitle(item.t, false), item);
+const doneCollections = new Set(artist.doneCollections || []);
+const savePartial = () => {
+if (!songs.size) return;
+artist.catalog = [...songs.values()];
+artist.fetchedAt = new Date().toISOString();
+artist.mode = mode; artist.partial = true;
+artist.doneCollections = [...doneCollections];
+saveDisco();
+};
 const addSong = (t, a, y) => {
 if (!t) return;
 const key = normalizeTitle(t, false);
@@ -1538,45 +1716,51 @@ if (key && !songs.has(key)) songs.set(key, { t, a: a || "", y: y || ""});
 };
 setDiscoStatus("dStatus", "作品一覧を取得しています…");
 const albumsData = await itunesJson(
-`/lookup?id=${artist.artistId}&entity=album&limit=200&country=JP`);
+`/lookup?id=${artist.artistId}&entity=album&limit=200&country=JP`, waitStatus);
 let collections = (albumsData.results || [])
 .filter(r => r.wrapperType === "collection" && r.collectionId);
 if (mode === "standard")
 collections = collections.filter(c => (c.trackCount || 0) >= 4);
 try {
 const pop = await itunesJson(
-`/lookup?id=${artist.artistId}&entity=song&limit=200&country=JP`);
+`/lookup?id=${artist.artistId}&entity=song&limit=200&country=JP`, waitStatus);
 for (const r of pop.results || [])
 if (r.wrapperType === "track")
 addSong(r.trackName, r.collectionName, (r.releaseDate || "").slice(0, 4));
 } catch(e){ /* album pass still runs */}
 let errors = 0;
 for (let i = 0; i < collections.length; i++){
-if (fetchAbort) throw new Error("取得を中止しました（途中までの結果は保存していません）");
+if (fetchAbort){ savePartial(); throw new Error("取得を中止しました。途中までの" + songs.size + "曲は保存されています。再取得で続きから取得します。"); }
 const c = collections[i];
+if (doneCollections.has(c.collectionId)) continue;
 fill.style.width = Math.round((i + 1) / Math.max(1, collections.length) * 100) + "%";
 setDiscoStatus("dStatus", `取得中… ${i + 1} / ${collections.length} 作品（${songs.size}曲）`);
 try {
 const data = await itunesJson(
-`/lookup?id=${c.collectionId}&entity=song&limit=200&country=JP`);
+`/lookup?id=${c.collectionId}&entity=song&limit=200&country=JP`, waitStatus);
 for (const r of data.results || [])
 if (r.wrapperType === "track")
 addSong(r.trackName, r.collectionName || c.collectionName,
 (r.releaseDate || c.releaseDate || "").slice(0, 4));
+doneCollections.add(c.collectionId);
 } catch(e){
+if (fetchAbort){ savePartial(); throw e; }
 errors++;
-await sleep(2500);
+setDiscoStatus("dStatus", "1作品の取得に失敗しました（" + (e.message || "不明") + "）。続行します。");
 }
-await sleep(400);
+savePartial();
+if (i + 1 < collections.length) await sleep(3000);
 }
 if (!songs.size) throw new Error("曲が取得できませんでした");
 artist.catalog = [...songs.values()];
 artist.fetchedAt = new Date().toISOString();
 artist.mode = mode;
+artist.partial = errors > 0;
+artist.doneCollections = errors > 0? [...doneCollections]: [];
 saveDisco(); renderDiscoAll();
 setDiscoStatus("dStatus",
 `カタログ ${artist.catalog.length}曲を取得しました` +
-(errors? `（${errors}作品は取得失敗。再取得で補えます）`: "") + "。");
+(errors? `（${errors}作品は取得失敗。少し待って再取得すると、続きから補えます）`: "") + "。");
 } catch(err){
 setDiscoStatus("dStatus", err.message || "取得に失敗しました", true);
 } finally {
@@ -1644,7 +1828,7 @@ const parts = line.split(/\s+\/\s+|\t/);
 return { t: parts[0].trim(), a: (parts[1] || "").trim(), y: ""};
 });
 if (!items.length){ setDiscoStatus("dStatus", "曲名が入力されていません", true); return;}
-a.catalog = items; a.fetchedAt = new Date().toISOString(); a.mode = "manual";
+a.catalog = items; a.fetchedAt = new Date().toISOString(); a.mode = "manual"; a.partial = false; a.doneCollections = [];
 saveDisco(); renderDiscoAll();
 setDiscoStatus("dStatus", `手貼りリスト ${items.length}曲をカタログにしました。`);
 });
@@ -1673,7 +1857,7 @@ setDiscoStatus("dStatus", `未聴曲 ${list.length}曲をコピーしました�
 d$("resetCatalog").addEventListener("click", () => {
 const a = artistByName(discoSelected);
 if (!a) return;
-a.catalog = null; a.fetchedAt = null; a.mode = null;
+a.catalog = null; a.fetchedAt = null; a.mode = null; a.partial = false; a.doneCollections = [];
 saveDisco(); renderDiscoAll();
 setDiscoStatus("dStatus", "カタログを消しました。");
 });
