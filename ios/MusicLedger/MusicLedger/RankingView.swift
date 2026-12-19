@@ -29,15 +29,10 @@ struct RankingView: View {
                     }
                     TextField("名前で絞り込む…", text: $query)
                         .textFieldStyle(.roundedBorder)
-                    if target == 0 {
-                        Text("アーティスト名をタップすると、そのアーティストの詳細が見られます。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
                 }
-                .padding()
-                .background(Color(.systemGroupedBackground))
+                .padding(.horizontal, Theme.spaceM)
+                .padding(.vertical, Theme.spaceS)
+                .background(Theme.pageBackground)
 
                 List {
                     if rows.isEmpty {
@@ -53,10 +48,16 @@ struct RankingView: View {
                                 RankRowView(rank: i + 1, name: row.name, sub: row.sub,
                                             big: row.big, small: row.small, fraction: row.fraction)
                             }
-                            .buttonStyle(.plain)
+                            .pressable()
                         } else {
-                            RankRowView(rank: i + 1, name: row.name, sub: row.sub,
-                                        big: row.big, small: row.small, fraction: row.fraction)
+                            Button {
+                                model.artist = row.artist
+                                model.tab = 3
+                            } label: {
+                                RankRowView(rank: i + 1, name: row.name, sub: row.sub,
+                                            big: row.big, small: row.small, fraction: row.fraction)
+                            }
+                            .pressable()
                         }
                     }
                     if rows.count > shown {
@@ -77,6 +78,7 @@ struct RankingView: View {
 
     private struct Row {
         var name: String
+        var artist: String = ""
         var sub: String
         var big: String
         var small: String
@@ -106,7 +108,7 @@ struct RankingView: View {
             }
             let maxVal = arr.first.map { byTime ? $0.ms : $0.plays } ?? 0
             return arr.map { t in
-                Row(name: t.name,
+                Row(name: t.name, artist: t.artist,
                     sub: t.artist + (t.album.isEmpty ? "" : " ・ " + t.album),
                     big: byTime ? Fmt.dur(ms: t.ms) : "\(Fmt.num(t.plays)) 回",
                     small: byTime ? "\(Fmt.num(t.plays)) 回" : Fmt.dur(ms: t.ms),

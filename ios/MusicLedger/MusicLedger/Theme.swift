@@ -39,9 +39,9 @@ struct Card<Content: View>: View {
             .padding(Theme.spaceM)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.cardBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(Theme.line, lineWidth: 1)
             )
     }
@@ -56,7 +56,7 @@ struct SectionLabel: View {
             Text(title).font(.subheadline.weight(.semibold))
             Spacer()
             if let detail {
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+                Text(detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
     }
@@ -166,4 +166,19 @@ extension View {
     func primaryButton() -> some View {
         modifier(PrimaryButtonModifier())
     }
+}
+
+/// 押した瞬間に少し縮むボタン。タップの手応えを即時に返す（apple_design_feel）。
+struct PressableButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+extension View {
+    func pressable() -> some View { buttonStyle(PressableButtonStyle()) }
 }

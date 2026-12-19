@@ -23,7 +23,7 @@ struct ArtistView: View {
         let artists = Aggregator.sortArtists(agg.artists, byTime: false)
         return List {
             Section {
-                Text("アーティストを選ぶと、そのアーティストの曲ランキング・ハイライト・月ごと／日ごと／時間帯ごとの統計が見られます。ランキングタブでアーティスト名をタップしても開けます。")
+                Text("ランキングでアーティスト名（曲名でも可）をタップすると開けます。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
