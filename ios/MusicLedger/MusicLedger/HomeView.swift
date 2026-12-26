@@ -4,6 +4,8 @@ struct HomeView: View {
     @EnvironmentObject private var store: StatsStore
     @EnvironmentObject private var model: AppModel
     @State private var shareItem: ShareableImage?
+    @AppStorage("ui.collapsible.この期間のハイライト") private var insightsExpanded = true
+    @AppStorage("ui.collapsible.前期間との比較") private var compareExpanded = true
 
     private var list: [PlayEntry] { model.filtered(store.entries) }
 
@@ -112,7 +114,8 @@ struct HomeView: View {
     // MARK: - ハイライト
 
     private func insightsSection(insights: Insights?) -> some View {
-        Section("この期間のハイライト") {
+        Section {
+            DisclosureGroup(isExpanded: $insightsExpanded) {
             if let ins = insights {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
                           spacing: Theme.spaceM) {
@@ -138,13 +141,17 @@ struct HomeView: View {
                 Text("この期間・条件に一致する再生履歴がありません。")
                     .foregroundStyle(.secondary)
             }
+            } label: {
+                Text("この期間のハイライト")
+            }
         }
     }
 
     // MARK: - 前期間との比較
 
     private func compareSection(comparison: PeriodComparison) -> some View {
-        Section("前期間との比較") {
+        Section {
+            DisclosureGroup(isExpanded: $compareExpanded) {
             let cmp = comparison
             if cmp.hasPrev {
                 compareRow(title: "総再生時間", now: Fmt.dur(ms: cmp.curMs), prev: Fmt.dur(ms: cmp.prevMs),
@@ -165,6 +172,9 @@ struct HomeView: View {
                 Text("直前の同じ日数の期間にデータがないため、比較できません。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            } label: {
+                Text("前期間との比較")
             }
         }
     }

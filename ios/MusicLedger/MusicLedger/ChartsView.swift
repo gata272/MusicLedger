@@ -16,7 +16,7 @@ struct SimpleBarChart: View {
     var showAxisLabels: Bool = true
     @State private var selected: String?
 
-    /// 朱色は意味のある1本だけ：選択中、未選択なら最大値（ピーク）
+    /// 青色は意味のある1本だけ：選択中、未選択なら最大値（ピーク）
     private var peakLabel: String? {
         items.max(by: { $0.value < $1.value })?.label
     }

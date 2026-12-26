@@ -2,13 +2,13 @@ import SwiftUI
 import UIKit
 
 /// Spotify統計のテーマ。
-/// 紙色の背景、墨色の文字、強い色は朱色1色のみ。余白は 8 / 16 / 24。
+/// 紙色の背景、墨色の文字、強い色は青色1色のみ。余白は 8 / 16 / 24。
 enum Theme {
-    static let accent = Color(red: 0.780, green: 0.243, blue: 0.114) // 朱色
+    static let accent = Color(red: 0.130, green: 0.380, blue: 0.780) // 青
     static let accentSoft = accent.opacity(0.12)
     /// 全曲制覇（100%）のときだけ使う深緑。意味のある色なので例外として1つ。
     static let complete = Color(red: 0.118, green: 0.373, blue: 0.243)
-    /// 一覧の制覇率バー用。朱色は詳細の大きなバーだけに残し、一覧では競合させない。
+    /// 一覧の制覇率バー用。青色は詳細の大きなバーだけに残し、一覧では競合させない。
     static let barNeutral = Color.primary.opacity(0.45)
 
     static let spaceS: CGFloat = 8
@@ -30,7 +30,7 @@ enum Theme {
     static let line = Color.primary.opacity(0.10)
     /// 罫線より一段だけ濃い線（帳簿の見出し下など、区切りの強弱用）
     static let lineStrong = Color.primary.opacity(0.22)
-    /// 順位・棒グラフの非焦点色。朱色は1位／ピーク／選択中だけに使う
+    /// 順位・棒グラフの非焦点色。青色は1位／ピーク／選択中だけに使う
     static let barMuted = Color.primary.opacity(0.32)
 
     static let radiusCard: CGFloat = 16
@@ -63,7 +63,7 @@ struct SectionLabel: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.spaceS) {
-            // 帳簿の見出し印。朱色の小さな縦罫を全画面の節の署名にする
+            // 帳簿の見出し印。青色の小さな縦罫を全画面の節の署名にする
             RoundedRectangle(cornerRadius: 1, style: .continuous)
                 .fill(Theme.accent)
                 .frame(width: 3, height: 13)
@@ -85,8 +85,18 @@ struct SectionLabel: View {
 struct CollapsibleSection<Content: View>: View {
     let title: String
     var detail: String? = nil
-    @State private var expanded = true
+    /// 開閉状態を覚える（初期状態は開いたまま）
+    @AppStorage private var expanded: Bool
     @ViewBuilder var content: Content
+
+    init(title: String, detail: String? = nil,
+         @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.detail = detail
+        _expanded = AppStorage(wrappedValue: true,
+                               "ui.collapsible.\(title)")
+        self.content = content()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceS) {
@@ -295,7 +305,7 @@ enum Format {
 }
 
 /// 制覇率バー。溝は沈んだ無彩色、塗りは呼び出し側が色を決める
-/// （一覧は無彩色、詳細だけ朱色、100%は深緑）。
+/// （一覧は無彩色、詳細だけ青色、100%は深緑）。
 struct CompletionBar: View {
     let ratio: Double
     let color: Color
@@ -347,4 +357,30 @@ struct PressableButtonStyle: ButtonStyle {
 
 extension View {
     func pressable() -> some View { buttonStyle(PressableButtonStyle()) }
+}
+
+/// 浮遊する操作バー専用のガラス面。本文・一覧には使わない。
+/// iOS 26ではLiquid Glass、それ以前は素材（ultraThinMaterial）。
+struct FloatingGlassBarModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .padding(.horizontal, Theme.spaceM)
+                .padding(.vertical, Theme.spaceS)
+                .glassEffect(.regular, in: Capsule())
+        } else {
+            content
+                .padding(.horizontal, Theme.spaceM)
+                .padding(.vertical, Theme.spaceS)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+                .shadow(color: .black.opacity(0.12), radius: 12, x: 0, y: 4)
+        }
+    }
+}
+
+extension View {
+    func floatingGlassBar() -> some View {
+        modifier(FloatingGlassBarModifier())
+    }
 }

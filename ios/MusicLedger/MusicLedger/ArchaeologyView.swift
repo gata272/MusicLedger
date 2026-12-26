@@ -291,15 +291,15 @@ struct ArchaeologyView: View {
     // MARK: - 時代区分
 
     private static let eraColors: [Color] = [
-        Color(red: 0.780, green: 0.243, blue: 0.114),
+        Color(red: 0.130, green: 0.380, blue: 0.780),
         Color(red: 0.180, green: 0.369, blue: 0.306),
-        Color(red: 0.541, green: 0.427, blue: 0.122),
+        Color(red: 0.220, green: 0.420, blue: 0.560),
         Color(red: 0.251, green: 0.314, blue: 0.420),
-        Color(red: 0.478, green: 0.231, blue: 0.310),
-        Color(red: 0.310, green: 0.420, blue: 0.180),
-        Color(red: 0.420, green: 0.290, blue: 0.184),
+        Color(red: 0.300, green: 0.360, blue: 0.580),
+        Color(red: 0.180, green: 0.420, blue: 0.400),
+        Color(red: 0.360, green: 0.460, blue: 0.620),
         Color(red: 0.200, green: 0.333, blue: 0.369),
-        Color(red: 0.549, green: 0.290, blue: 0.184),
+        Color(red: 0.240, green: 0.400, blue: 0.500),
         Color(red: 0.329, green: 0.282, blue: 0.420),
     ]
 
@@ -309,8 +309,7 @@ struct ArchaeologyView: View {
 
     @ViewBuilder
     private var eraSection: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceS) {
-            SectionLabel(title: "時代区分", detail: "月ごとの最多アーティスト")
+        CollapsibleSection(title: "時代区分", detail: "月ごとの最多アーティスト") {
             Card {
                 if let eras = entertainment?.eras, !eras.isEmpty {
                     VStack(alignment: .leading, spacing: Theme.spaceM) {
@@ -395,8 +394,7 @@ struct ArchaeologyView: View {
 
     @ViewBuilder
     private var skipSection: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceS) {
-            SectionLabel(title: "スキップ法医学", detail: "10回以上再生した曲")
+        CollapsibleSection(title: "スキップ法医学", detail: "10回以上再生した曲") {
             Card {
                 if let data = entertainment {
                     VStack(alignment: .leading, spacing: Theme.spaceM) {
@@ -726,7 +724,7 @@ struct ArchaeologyView: View {
         return items
     }
 
-    // MARK: - 月ごとの再生時間（焦点は最大の月1つだけ朱色）
+    // MARK: - 月ごとの再生時間（焦点は最大の月1つだけ青色）
 
     private func monthlyTotals(_ aggregate: ListeningAggregate) -> [(month: String, ms: Int)] {
         var byMonth: [String: Int] = [:]
@@ -740,9 +738,8 @@ struct ArchaeologyView: View {
     private func monthlySection(_ aggregate: ListeningAggregate) -> some View {
         let months = monthlyTotals(aggregate)
         if months.count >= 2, let peak = months.max(by: { $0.ms < $1.ms }), peak.ms > 0 {
-            VStack(alignment: .leading, spacing: Theme.spaceS) {
-                SectionLabel(title: "月ごとの再生時間",
-                             detail: "朱色は最も長く聴いた月")
+            CollapsibleSection(title: "月ごとの再生時間",
+                               detail: "青色は最も長く聴いた月") {
                 Card {
                     VStack(alignment: .leading, spacing: Theme.spaceS) {
                         HStack(alignment: .bottom, spacing: 2) {

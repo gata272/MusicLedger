@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// シェア用のまとめカード。アプリと同じ紙色・墨色・朱色1色の帳簿として描く。
+/// シェア用のまとめカード。アプリと同じ紙色・墨色・青色1色の帳簿として描く。
 /// ImageRendererで画像化して共有する（画面の配色設定に依らず常に紙色）。
 struct ShareCardView: View {
     var periodLabel: String
@@ -20,7 +20,7 @@ struct ShareCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top, spacing: 12) {
-                // 朱印のような印。カードの署名はこれ1つ
+                // 印のような印。カードの署名はこれ1つ
                 Text("聴")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(.white)

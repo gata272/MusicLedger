@@ -29,7 +29,7 @@ for h in heights {
     x += barW + gap
 }
 // vermilion disc above the tallest bar
-ctx.setFillColor(red: 0.780, green: 0.243, blue: 0.114, alpha: 1)
+ctx.setFillColor(red: 0.130, green: 0.380, blue: 0.780, alpha: 1)
 ctx.fillEllipse(in: CGRect(x: S * 0.70 - S * 0.09, y: S * 0.76 - S * 0.09,
                            width: S * 0.18, height: S * 0.18))
 

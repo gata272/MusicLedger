@@ -1,14 +1,14 @@
 import SwiftUI
 
 // 統計側の共通部品。灰色の箱を並べず、帳簿のように罫線と等幅数字で見せる。
-// 朱色は「いちばん」の1か所だけ（1位・主数値）に使う。
+// 青色は「いちばん」の1か所だけ（1位・主数値）に使う。
 
 /// サマリー用の数値。上罫線＋大きな等幅数字が署名。
 struct StatCardView: View {
     var title: String
     var value: String
     var sub: String = ""
-    /// 主数値（総再生時間など）だけ朱色にする
+    /// 主数値（総再生時間など）だけ青色にする
     var accent: Bool = false
 
     var body: some View {
@@ -80,7 +80,7 @@ struct InsightCardView: View {
 }
 
 /// ランキングの1行（アーティスト／曲 共用）。行を独立したViewにして型チェックを軽くする。
-/// 順位色は金銀銅に分けず、1位だけ朱色。棒も1位だけ朱色で、残りは無彩色。
+/// 順位色は金銀銅に分けず、1位だけ青色。棒も1位だけ青色で、残りは無彩色。
 struct RankRowView: View {
     var rank: Int
     var name: String

@@ -58,6 +58,7 @@ struct StatsTabView: View {
                 Text("アーティスト").tag(3)
             }
             .pickerStyle(.segmented)
+            .floatingGlassBar()
             .padding(.horizontal, Theme.spaceM)
             .padding(.vertical, Theme.spaceS)
 

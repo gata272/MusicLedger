@@ -101,7 +101,7 @@ struct DiscographyView: View {
     }
 
     /// 21組それぞれ、履歴の中で聴いた曲数。カタログ取得済みなら制覇率も出す。
-    /// 一覧のバーは無彩色（朱色は詳細の大きなバーだけ）。タップで下の詳細に切り替わる。
+    /// 一覧のバーは無彩色（青色は詳細の大きなバーだけ）。タップで下の詳細に切り替わる。
     private func artistSection(_ aggregate: ListeningAggregate,
                                proxy: ScrollViewProxy) -> some View {
         CollapsibleSection(title: "追っているアーティスト", detail: "聴いた曲数") {
@@ -236,7 +236,7 @@ struct DiscographyView: View {
             }
             if !catalogForArtist.isEmpty {
                 Card {
-                    // 朱色はこの大きなバーだけ。100%では深緑に変わる。
+                    // 青色はこの大きなバーだけ。100%では深緑に変わる。
                     let ratio = Double(playedCatalog.count)
                         / Double(max(catalogForArtist.count, 1))
                     VStack(alignment: .leading, spacing: Theme.spaceS) {
