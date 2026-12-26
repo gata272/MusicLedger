@@ -7,11 +7,12 @@ import UniformTypeIdentifiers
 struct RootView: View {
     @StateObject private var store = StatsStore()
     @StateObject private var model = AppModel()
-    @State private var tab = 0
+    /// 前回開いていたタブを覚える
+    @AppStorage("ui.mainTab") private var tab = 0
 
     var body: some View {
         TabView(selection: $tab) {
-            StatsTabView()
+            StatsTabView(goToData: { tab = 3 })
                 .tabItem { Label("統計", systemImage: "chart.bar") }
                 .tag(0)
             ArchaeologyView(goToData: { tab = 3 })
@@ -43,11 +44,14 @@ struct RootView: View {
 /// セグメンテッドで切り替える（統計の期間・条件はAppModelで共有）。
 struct StatsTabView: View {
     @EnvironmentObject private var store: StatsStore
-    @State private var section = 0
+    @EnvironmentObject private var model: AppModel
+    var goToData: () -> Void = {}
+    /// 前回開いていた統計セクションを覚える
+    @AppStorage("ui.statsSection") private var savedSection = 0
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("統計の表示", selection: $section) {
+            Picker("統計の表示", selection: $model.tab) {
                 Text("ホーム").tag(0)
                 Text("ランキング").tag(1)
                 Text("グラフ").tag(2)
@@ -60,7 +64,7 @@ struct StatsTabView: View {
             if store.entries.isEmpty {
                 emptyState
             } else {
-                switch section {
+                switch model.tab {
                 case 1: RankingView()
                 case 2: ChartsView()
                 case 3: ArtistView()
@@ -69,22 +73,22 @@ struct StatsTabView: View {
             }
         }
         .background(Theme.pageBackground)
+        .onAppear { model.tab = savedSection }
+        .onChange(of: model.tab) { _, newValue in savedSection = newValue }
     }
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: Theme.spaceM) {
             if store.isBusy {
-                HStack(spacing: Theme.spaceS) {
-                    ProgressView()
-                    Text(store.progressText.isEmpty ? "読み込み中…" : store.progressText)
-                        .foregroundStyle(.secondary)
-                }
+                LoadingRow(text: store.progressText.isEmpty
+                           ? "履歴を読み込んでいます" : store.progressText)
             } else {
-                Text("再生履歴を読み込むと、\n期間ごとの統計が並びます")
-                    .font(.headline)
-                Text("読み込みは「データ」タブから。統計・考古学・制覇率で同じ履歴を共有します。")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                EmptyStateView(
+                    systemImage: "chart.bar",
+                    title: "再生履歴を読み込むと、\n期間ごとの統計が並びます",
+                    message: "統計・考古学・制覇率で同じ履歴を共有します。",
+                    actionTitle: "データタブで履歴を読み込む",
+                    action: goToData)
             }
             Spacer()
         }
@@ -114,6 +118,8 @@ struct DataView: View {
                 backupSection
                 aboutSection
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("データ")
             .alert("履歴をすべて削除しますか？", isPresented: $showDeleteConfirm) {
                 Button("履歴を削除", role: .destructive) {
@@ -162,11 +168,8 @@ struct DataView: View {
                 }
             }
             if store.isBusy {
-                HStack(spacing: Theme.spaceS) {
-                    ProgressView()
-                    Text(store.progressText.isEmpty ? "処理中…" : store.progressText)
-                        .foregroundStyle(.secondary)
-                }
+                LoadingRow(text: store.progressText.isEmpty
+                           ? "処理しています" : store.progressText)
             }
             if !store.statusText.isEmpty {
                 Text(store.statusText)
@@ -182,10 +185,7 @@ struct DataView: View {
                          ? "履歴ZIP / JSONを選ぶ" : "追加で読み込む")
                 .frame(minHeight: 44)
             Text("Spotifyの「拡張ストリーミング履歴」のZIPをそのまま選んでください。"
-                 + "新しいZIPを読み直しても、重複は自動で除かれます。"
-                 + "統計・考古学・制覇率のすべてに反映されます。"
-                 + "以前に読み込んだ履歴でも、同じZIPを読み直すとシャッフルや終わり方の情報が補われ、"
-                 + "考古学のスキップ法医学に表示されるようになります。")
+                 + "読み直しても重複は除かれ、不足している情報だけが補われます。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

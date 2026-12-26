@@ -16,44 +16,69 @@ struct SimpleBarChart: View {
     var showAxisLabels: Bool = true
     @State private var selected: String?
 
+    /// 朱色は意味のある1本だけ：選択中、未選択なら最大値（ピーク）
+    private var peakLabel: String? {
+        items.max(by: { $0.value < $1.value })?.label
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.spaceS) {
             Chart(items) { item in
                 BarMark(
                     x: .value("項目", item.label),
                     y: .value("値", item.value)
                 )
-                .foregroundStyle(selected == item.label ? Theme.accent : Color.primary.opacity(0.45))
-                .cornerRadius(3)
+                .foregroundStyle(item.label == (selected ?? peakLabel)
+                                 ? Theme.accent : Theme.barMuted)
+                .cornerRadius(2)
             }
             .chartXSelection(value: $selected)
             .chartXAxis(showAxisLabels ? .automatic : .hidden)
+            .chartYAxis {
+                AxisMarks(position: .leading) { _ in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                        .foregroundStyle(Theme.line)
+                    AxisValueLabel()
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
             .frame(height: 170)
+            .animation(Theme.spring, value: selected)
 
-            if let sel = items.first(where: { $0.label == selected }) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+            // 読み出しは高さを固定し、選択のたびに画面が跳ねないようにする
+            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceS) {
+                if let sel = items.first(where: { $0.label == (selected ?? peakLabel) }) {
                     Text(sel.label)
-                        .fontWeight(.semibold)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
                     Text(valueFormat(sel.value))
-                        .fontWeight(.semibold)
+                        .font(.title3.weight(.semibold))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                     if !sel.sub.isEmpty {
                         Text(sel.sub)
                             .font(.caption)
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
+                    Spacer()
+                    Text(selected == nil ? "ピーク" : "棒をタップで切替")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("データがありません")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
-            } else {
-                Text("グラフをタップすると、その項目の値がここに大きく表示されます。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
             }
+            .frame(minHeight: 32)
+            .overlay(alignment: .top) {
+                Rectangle().fill(Theme.line).frame(height: 1)
+            }
+            .padding(.top, Theme.spaceS)
         }
     }
 }
@@ -62,7 +87,7 @@ struct SimpleBarChart: View {
 struct ChartsView: View {
     @EnvironmentObject private var store: StatsStore
     @EnvironmentObject private var model: AppModel
-    @State private var daySort: Int = 0   // 0=日付が新しい順 1=再生時間順 2=再生回数順
+    @AppStorage("ui.chartDaySort") private var daySort: Int = 0   // 0=日付が新しい順 1=再生時間順 2=再生回数順
     @State private var dayShown: Int = 31
 
     private var list: [PlayEntry] { model.filtered(store.entries) }
@@ -85,19 +110,24 @@ struct ChartsView: View {
             List {
                 if !model.artist.isEmpty {
                     Section {
-                        Text("アーティスト「\(model.artist)」で絞り込み中")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        HStack(spacing: Theme.spaceS) {
+                            Image(systemName: "line.3.horizontal.decrease.circle")
+                                .foregroundStyle(Theme.accent)
+                                .accessibilityHidden(true)
+                            Text("「\(model.artist)」で絞り込み中")
+                                .font(.subheadline)
+                                .lineLimit(1)
+                            Spacer()
+                            Button("解除") { model.artist = "" }
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Theme.accent)
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
                     }
                 }
 
                 Section("月ごとの再生時間") {
                     SimpleBarChart(items: months, valueFormat: { Fmt.dur(ms: $0) })
-                    if let best = months.max(by: { $0.value < $1.value }) {
-                        Text("最も多かった月：\(best.label)（\(Fmt.dur(ms: best.value))）")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
                 }
 
                 Section("日ごとの再生") {
@@ -108,11 +138,14 @@ struct ChartsView: View {
                         Text("再生回数順").tag(2)
                     }
                     .pickerStyle(.segmented)
+                    let maxDayMs = dayRows.map(\.ms).max() ?? 0
                     ForEach(Array(dayRows.prefix(dayShown).enumerated()), id: \.offset) { _, row in
-                        DayRowView(row: row)
+                        DayRowView(row: row,
+                                   fraction: maxDayMs > 0
+                                       ? Double(row.ms) / Double(maxDayMs) : nil)
                     }
                     if dayRows.count > dayShown {
-                        Button("もっと見る（残り \(Fmt.num(dayRows.count - dayShown)) 日）") {
+                        MoreButton(remaining: dayRows.count - dayShown, unit: "日") {
                             dayShown += 62
                         }
                     }
@@ -125,17 +158,14 @@ struct ChartsView: View {
 
                 Section("時間帯ごとの再生回数") {
                     SimpleBarChart(items: hours, valueFormat: { "\(Fmt.num($0)) 回" })
-                    if let peak = hours.max(by: { $0.value < $1.value }) {
-                        Text("ピークは \(peak.label)（\(Fmt.num(peak.value))回）")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
                 }
 
                 Section("曜日ごとの再生時間") {
                     SimpleBarChart(items: weekdays, valueFormat: { Fmt.dur(ms: $0) })
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("グラフ")
             .navigationBarTitleDisplayMode(.inline)
         }

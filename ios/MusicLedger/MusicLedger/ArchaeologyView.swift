@@ -58,20 +58,12 @@ struct ArchaeologyView: View {
     }
 
     private var emptySection: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceM) {
-            Text("Spotifyの再生履歴から、\nあの日何を聴いていたかを掘り起こします")
-                .font(.headline)
-            Text("「データ」タブで履歴を読み込むと、ここに掘り起こしが並びます。")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Button {
-                goToData()
-            } label: {
-                Label("データタブで履歴を読み込む", systemImage: "folder")
-                    .padding(.horizontal, Theme.spaceM)
-            }
-            .primaryButton()
-        }
+        EmptyStateView(
+            systemImage: "clock.arrow.circlepath",
+            title: "Spotifyの再生履歴から、\nあの日何を聴いていたかを掘り起こします",
+            message: "履歴を読み込むと、ここに掘り起こしが並びます。",
+            actionTitle: "データタブで履歴を読み込む",
+            action: goToData)
     }
 
     private func summarySection(_ aggregate: ListeningAggregate) -> some View {
@@ -80,9 +72,12 @@ struct ArchaeologyView: View {
             Card {
                 VStack(spacing: Theme.spaceS) {
                     InfoRow(label: "総再生回数", value: "\(Format.count(aggregate.totalPlays))回")
+                    Divider().overlay(Theme.line)
                     InfoRow(label: "総再生時間",
-                            value: "\(aggregate.totalMs / 3_600_000)時間\((aggregate.totalMs / 60_000) % 60)分")
+                            value: "\(Format.count(aggregate.totalMs / 3_600_000))時間\((aggregate.totalMs / 60_000) % 60)分")
+                    Divider().overlay(Theme.line)
                     InfoRow(label: "曲の種類", value: "\(Format.count(aggregate.tracks.count))曲")
+                    Divider().overlay(Theme.line)
                     InfoRow(label: "期間",
                             value: "\(Format.japaneseDay(aggregate.firstDay)) 〜 \(Format.japaneseDay(aggregate.lastDay))")
                 }
@@ -104,11 +99,14 @@ struct ArchaeologyView: View {
             }
             .primaryButton()
             .disabled(entertainment?.recordedDays.isEmpty ?? true)
-            HStack(spacing: Theme.spaceM) {
+            HStack(spacing: Theme.spaceS) {
+                dayStepButton(systemImage: "chevron.left", label: "前日", days: -1)
                 DatePicker("日付", selection: $selectedDate, displayedComponents: .date)
                     .labelsHidden()
                     .frame(minHeight: 44)
-                Button("1年前の今日を見る") {
+                dayStepButton(systemImage: "chevron.right", label: "翌日", days: 1)
+                Spacer()
+                Button("1年前の今日") {
                     if let date = Calendar.current.date(byAdding: .year, value: -1, to: Date()) {
                         drewRandomDay = false
                         selectedDate = date
@@ -136,15 +134,17 @@ struct ArchaeologyView: View {
                                     .font(.subheadline).foregroundStyle(.secondary)
                                     .monospacedDigit()
                                     .frame(width: 48, alignment: .leading)
+                                RoundedRectangle(cornerRadius: 1, style: .continuous)
+                                    .fill(play.skipped ? Theme.accent : Theme.lineStrong)
+                                    .frame(width: 2, height: 34)
+                                    .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 1) {
                                     HStack(spacing: Theme.spaceS) {
                                         Text(play.title).font(.subheadline).lineLimit(1)
                                         if play.skipped {
                                             Text("スキップ")
-                                                .font(.caption2.weight(.medium))
+                                                .font(.caption2.weight(.semibold))
                                                 .foregroundStyle(Theme.accent)
-                                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                                .background(Theme.accentSoft, in: Capsule())
                                         }
                                     }
                                     Text(play.artist)
@@ -157,17 +157,35 @@ struct ArchaeologyView: View {
                             }
                         }
                         if !showAllPlays && dayPlays.count > 100 {
-                            Button("残り\(Format.count(dayPlays.count - 100))件を表示") {
+                            MoreButton(remaining: dayPlays.count - 100) {
                                 showAllPlays = true
                             }
-                            .buttonStyle(.bordered)
-                            .tint(Theme.accent)
-                            .frame(minHeight: 44)
                         }
                     }
                 }
             }
         }
+    }
+
+    /// 前日／翌日へ1タップで移る小さなボタン
+    private func dayStepButton(systemImage: String, label: String, days: Int) -> some View {
+        Button {
+            if let date = Calendar.current.date(byAdding: .day, value: days,
+                                                to: selectedDate) {
+                drewRandomDay = false
+                selectedDate = date
+            }
+        } label: {
+            Image(systemName: systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 44, height: 44)
+                .background(Theme.cardBackground, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.line, lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .pressable()
+        .accessibilityLabel(label)
     }
 
     private var visibleDayPlays: [DayPlay] {
@@ -244,8 +262,7 @@ struct ArchaeologyView: View {
             .filter { $0.plays >= 10 && !$0.lastPlayed.isEmpty && $0.lastPlayed < cutoff }
             .sorted { $0.plays > $1.plays }
             .prefix(10)
-        return VStack(alignment: .leading, spacing: Theme.spaceS) {
-            SectionLabel(title: "埋もれた名曲", detail: "2年以上ご無沙汰")
+        return CollapsibleSection(title: "埋もれた名曲", detail: "2年以上ご無沙汰") {
             Card {
                 if buried.isEmpty {
                     Text("10回以上聴いて2年以上ご無沙汰の曲はありません。")
@@ -332,10 +349,12 @@ struct ArchaeologyView: View {
                         }
                     }
                 } else {
-                    Text(entertainment == nil
-                         ? "時代を計算しています。"
-                         : "時代を区切るには、もう少し長い期間の履歴が必要です。")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    if entertainment == nil {
+                        LoadingRow(text: "時代を計算しています")
+                    } else {
+                        Text("時代を区切るには、もう少し長い期間の履歴が必要です。")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -345,8 +364,7 @@ struct ArchaeologyView: View {
 
     @ViewBuilder
     private var comebackSection: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceS) {
-            SectionLabel(title: "離脱と復帰", detail: "半年以上の空白から")
+        CollapsibleSection(title: "離脱と復帰", detail: "半年以上の空白から") {
             Card {
                 if let rows = entertainment?.comebacks, !rows.isEmpty {
                     VStack(spacing: Theme.spaceM) {
@@ -362,10 +380,12 @@ struct ArchaeologyView: View {
                         }
                     }
                 } else {
-                    Text(entertainment == nil
-                         ? "復帰の記録を計算しています。"
-                         : "半年以上の空白からの復帰は見つかりませんでした。")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    if entertainment == nil {
+                        LoadingRow(text: "復帰の記録を計算しています")
+                    } else {
+                        Text("半年以上の空白からの復帰は見つかりませんでした。")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -402,8 +422,7 @@ struct ArchaeologyView: View {
                         }
                     }
                 } else {
-                    Text("スキップの癖を計算しています。")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    LoadingRow(text: "スキップの癖を計算しています")
                 }
             }
         }
@@ -563,8 +582,7 @@ struct ArchaeologyView: View {
 
     @ViewBuilder
     private var anniversarySection: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceS) {
-            SectionLabel(title: "初聴取記念日", detail: "今日から前後7日")
+        CollapsibleSection(title: "初聴取記念日", detail: "今日から前後7日") {
             Card {
                 if let rows = entertainment?.anniversaries, !rows.isEmpty {
                     VStack(spacing: Theme.spaceS) {
@@ -590,10 +608,12 @@ struct ArchaeologyView: View {
                         }
                     }
                 } else {
-                    Text(entertainment == nil
-                         ? "記念日を計算しています。"
-                         : "今日から7日以内に初聴取記念日はありません。また来週開くと、次の記念日が近づいています。")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    if entertainment == nil {
+                        LoadingRow(text: "記念日を計算しています")
+                    } else {
+                        Text("今日から7日以内に初聴取記念日はありません。")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -630,14 +650,27 @@ struct ArchaeologyView: View {
             VStack(alignment: .leading, spacing: Theme.spaceS) {
                 SectionLabel(title: "今日の掘り起こし")
                 Card {
-                    VStack(alignment: .leading, spacing: Theme.spaceS) {
-                        Text(item.title).font(.title3.weight(.semibold))
-                        Text(item.artist).font(.subheadline).foregroundStyle(.secondary)
-                        Text(item.fact).font(.subheadline)
-                        if let date = item.actionDate {
-                            Button("その日を見る") { selectedDate = date }
-                                .buttonStyle(.bordered)
-                                .tint(Theme.accent)
+                    HStack(alignment: .top, spacing: Theme.spaceM) {
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                            .fill(Theme.accent)
+                            .frame(width: 3)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: Theme.spaceS) {
+                            Text(item.title)
+                                .font(.title3.weight(.bold))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(item.artist)
+                                .font(.subheadline).foregroundStyle(.secondary)
+                            Text(item.fact)
+                                .font(.subheadline)
+                                .monospacedDigit()
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let date = item.actionDate {
+                                Button("その日を見る") { selectedDate = date }
+                                    .buttonStyle(.bordered)
+                                    .tint(Theme.accent)
+                                    .frame(minHeight: 44)
+                            }
                         }
                     }
                 }
@@ -723,6 +756,9 @@ struct ArchaeologyView: View {
                             }
                         }
                         .frame(height: 96, alignment: .bottom)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(Theme.lineStrong).frame(height: 1)
+                        }
                         HStack {
                             Text(Format.japaneseMonth(months.first?.month ?? ""))
                             Spacer()

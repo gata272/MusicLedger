@@ -3,8 +3,8 @@ import SwiftUI
 struct RankingView: View {
     @EnvironmentObject private var store: StatsStore
     @EnvironmentObject private var model: AppModel
-    @State private var target: Int = 0    // 0=アーティスト 1=曲
-    @State private var byTime: Bool = false
+    @AppStorage("ui.rankingTarget") private var target: Int = 0    // 0=アーティスト 1=曲
+    @AppStorage("ui.byTime") private var byTime: Bool = false
     @State private var query: String = ""
     @State private var shown: Int = 50
 
@@ -27,8 +27,7 @@ struct RankingView: View {
                         }
                         .pickerStyle(.segmented)
                     }
-                    TextField("名前で絞り込む…", text: $query)
-                        .textFieldStyle(.roundedBorder)
+                    SearchField(placeholder: "名前で絞り込む", text: $query)
                 }
                 .padding(.horizontal, Theme.spaceM)
                 .padding(.vertical, Theme.spaceS)
@@ -36,8 +35,21 @@ struct RankingView: View {
 
                 List {
                     if rows.isEmpty {
-                        Text("この期間・条件に一致する再生履歴がありません。")
+                        EmptyStateView(
+                            systemImage: "magnifyingglass",
+                            title: query.isEmpty
+                                ? "この期間の再生履歴がありません"
+                                : "「\(query)」に一致するものがありません",
+                            message: query.isEmpty
+                                ? "ホームで期間を広げると表示されます。"
+                                : "絞り込みを消すと全件に戻ります。")
+                            .listRowSeparator(.hidden)
+                    } else {
+                        Text("\(Fmt.num(rows.count)) 件")
+                            .font(.caption)
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
+                            .listRowSeparator(.hidden)
                     }
                     ForEach(Array(rows.prefix(shown).enumerated()), id: \.offset) { i, row in
                         if target == 0 {
@@ -61,12 +73,13 @@ struct RankingView: View {
                         }
                     }
                     if rows.count > shown {
-                        Button("もっと見る（残り \(Fmt.num(rows.count - shown)) 件）") {
-                            shown += 100
-                        }
+                        MoreButton(remaining: rows.count - shown) { shown += 100 }
+                            .listRowSeparator(.hidden)
                     }
                 }
                 .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .background(Theme.pageBackground)
             }
             .navigationTitle("ランキング")
             .navigationBarTitleDisplayMode(.inline)

@@ -24,6 +24,8 @@ struct HomeView: View {
                 compareSection(comparison: comparison)
                 shareSection(list: list, agg: agg, insights: insights)
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("統計")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $shareItem) { item in
@@ -37,16 +39,30 @@ struct HomeView: View {
     private var periodSection: some View {
         Section("期間") {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: Theme.spaceS) {
                     ForEach(presetList, id: \.key) { p in
-                        Button(p.label) {
+                        let selected = model.preset == p.key
+                        Button {
                             if let mn = store.dataMin, let mx = store.dataMax {
-                                model.applyPreset(p.key, dataMin: mn, dataMax: mx)
+                                withAnimation(Theme.spring) {
+                                    model.applyPreset(p.key, dataMin: mn, dataMax: mx)
+                                }
                             }
+                        } label: {
+                            Text(p.label)
+                                .font(.subheadline.weight(selected ? .semibold : .regular))
+                                .monospacedDigit()
+                                .foregroundStyle(selected ? Color.white : Color.primary)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 44)
+                                .background(selected ? Theme.accent : Theme.cardBackground,
+                                            in: Capsule())
+                                .overlay(Capsule().strokeBorder(
+                                    selected ? Color.clear : Theme.line, lineWidth: 1))
+                                .contentShape(Capsule())
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .tint(model.preset == p.key ? Theme.accent : .gray)
+                        .pressable()
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
                 .padding(.vertical, 2)
@@ -78,9 +94,11 @@ struct HomeView: View {
             let totalMs = list.reduce(0) { $0 + $1.ms }
             let days = list.isEmpty ? 0 : max(1, Int((Double(list[list.count - 1].t - list[0].t) / 86_400_000).rounded()) + 1)
             let top = Aggregator.sortArtists(agg.artists, byTime: true).first
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
+                      spacing: Theme.spaceM) {
                 StatCardView(title: "総再生時間", value: Fmt.dur(ms: totalMs),
-                             sub: "1日平均 " + Fmt.dur(ms: days > 0 ? totalMs / days : 0))
+                             sub: "1日平均 " + Fmt.dur(ms: days > 0 ? totalMs / days : 0),
+                             accent: true)
                 StatCardView(title: "総再生回数", value: "\(Fmt.num(list.count)) 回",
                              sub: "1日平均 " + (days > 0 ? Fmt.num(list.count / days) : "0") + " 回")
                 StatCardView(title: "アーティスト数", value: "\(Fmt.num(agg.artists.count)) 組")
@@ -96,7 +114,8 @@ struct HomeView: View {
     private func insightsSection(insights: Insights?) -> some View {
         Section("この期間のハイライト") {
             if let ins = insights {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
+                          spacing: Theme.spaceM) {
                     InsightCardView(title: "いちばん聴いた日", value: Fmt.date(ins.bestDay),
                                     sub: "\(Fmt.dur(ms: ins.bestDayMs)) ／ \(Fmt.num(ins.bestDayPlays))回聴きました")
                     InsightCardView(title: "よく聴く時間帯", value: "\(ins.peakHour)時台",
@@ -139,6 +158,7 @@ struct HomeView: View {
                         Text(c == p ? c : "\(p) → \(c)")
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                 }
             } else {
@@ -150,21 +170,26 @@ struct HomeView: View {
     }
 
     private func compareRow(title: String, now: String, prev: String, pct: Int?) -> some View {
-        HStack {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceS) {
             Text(title)
             Spacer()
             Text("前 \(prev)")
                 .font(.caption)
+                .monospacedDigit()
                 .foregroundStyle(.secondary)
             Text(now)
-                .fontWeight(.bold)
+                .fontWeight(.semibold)
+                .monospacedDigit()
             if let pct {
-                Text(pct >= 0 ? "▲\(pct)%" : "▼\(abs(pct))%")
-                    .font(.caption)
-                    .fontWeight(.bold)
+                Label("\(abs(pct))%",
+                      systemImage: pct >= 0 ? "arrow.up.right" : "arrow.down.right")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
                     .foregroundStyle(pct >= 0 ? Theme.complete : Theme.accent)
+                    .accessibilityLabel(pct >= 0 ? "\(pct)%増" : "\(abs(pct))%減")
             }
         }
+        .frame(minHeight: 44)
     }
 
     private func pctChange(cur: Int, prev: Int) -> Int? {
@@ -180,10 +205,9 @@ struct HomeView: View {
                 makeShareImage(list: list, agg: agg, insights: insights)
             } label: {
                 Label("この期間のまとめを画像でシェア", systemImage: "square.and.arrow.up")
+                    .frame(minHeight: 44)
             }
-            Text("トップアーティスト・トップ曲・総再生時間を1枚の画像にして共有できます。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            .pressable()
         }
     }
 

@@ -28,6 +28,16 @@ enum Theme {
             : UIColor.white
     })
     static let line = Color.primary.opacity(0.10)
+    /// 罫線より一段だけ濃い線（帳簿の見出し下など、区切りの強弱用）
+    static let lineStrong = Color.primary.opacity(0.22)
+    /// 順位・棒グラフの非焦点色。朱色は1位／ピーク／選択中だけに使う
+    static let barMuted = Color.primary.opacity(0.32)
+
+    static let radiusCard: CGFloat = 16
+    static let radiusControl: CGFloat = 10
+
+    /// 全画面共通の動き。跳ねさせず、短く収める
+    static let spring = Animation.spring(response: 0.35, dampingFraction: 1.0)
 }
 
 /// 影を使わず、細い境界線だけで区切る面。
@@ -39,9 +49,9 @@ struct Card<Content: View>: View {
             .padding(Theme.spaceM)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.cardBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous)
                     .strokeBorder(Theme.line, lineWidth: 1)
             )
     }
@@ -52,13 +62,169 @@ struct SectionLabel: View {
     var detail: String? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceS) {
+            // 帳簿の見出し印。朱色の小さな縦罫を全画面の節の署名にする
+            RoundedRectangle(cornerRadius: 1, style: .continuous)
+                .fill(Theme.accent)
+                .frame(width: 3, height: 13)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                .accessibilityHidden(true)
             Text(title).font(.subheadline.weight(.semibold))
             Spacer()
             if let detail {
                 Text(detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 折りたためる節。初期状態は開いたまま（よく使う項目を隠さない）、
+/// 長い一覧だけ利用者が畳めるようにする。
+struct CollapsibleSection<Content: View>: View {
+    let title: String
+    var detail: String? = nil
+    @State private var expanded = true
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceS) {
+            Button {
+                withAnimation(Theme.spring) { expanded.toggle() }
+            } label: {
+                HStack(spacing: Theme.spaceS) {
+                    SectionLabel(title: title, detail: detail)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(expanded ? 0 : -90))
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded ? "開いています" : "閉じています")
+            if expanded { content }
+        }
+    }
+}
+
+/// 空状態。説明は短く、次の一手のボタンまでを1か所に置く。
+struct EmptyStateView: View {
+    var systemImage: String
+    var title: String
+    var message: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceS) {
+            Image(systemName: systemImage)
+                .font(.title2.weight(.light))
+                .foregroundStyle(Theme.accent)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let actionTitle, let action {
+                Button(action: action) {
+                    Label(actionTitle, systemImage: "square.and.arrow.down")
+                        .padding(.horizontal, Theme.spaceM)
+                        .frame(minHeight: 44)
+                }
+                .primaryButton()
+                .padding(.top, Theme.spaceS)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, Theme.spaceS)
+    }
+}
+
+/// 計算中・読み込み中の1行。文言だけの待ち表示にしない。
+struct LoadingRow: View {
+    var text: String
+
+    var body: some View {
+        HStack(spacing: Theme.spaceS) {
+            ProgressView().controlSize(.small)
+            Text(text).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 「もっと見る」ボタン。一覧の末尾で共通に使う。
+struct MoreButton: View {
+    var remaining: Int
+    var unit: String = "件"
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text("もっと見る")
+                Text("残り \(Format.count(remaining)) \(unit)")
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.medium))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Theme.accent)
+    }
+}
+
+/// 検索欄。消去ボタン付きで、絞り込み解除を1タップにする。
+struct SearchField: View {
+    var placeholder: String
+    @Binding var text: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: Theme.spaceS) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField(placeholder, text: $text)
+                .focused($focused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .onSubmit { focused = false }
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("絞り込みを消す")
+            }
+        }
+        .padding(.leading, 12)
+        .frame(minHeight: 44)
+        .background(Theme.cardBackground,
+                    in: RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous)
+                .strokeBorder(focused ? Theme.accent.opacity(0.55) : Theme.line, lineWidth: 1)
+        )
+        .animation(Theme.spring, value: focused)
     }
 }
 
@@ -173,9 +339,9 @@ struct PressableButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .animation(Theme.spring, value: configuration.isPressed)
     }
 }
 

@@ -7,13 +7,14 @@ import UniformTypeIdentifiers
 struct DiscographyView: View {
     @EnvironmentObject private var store: StatsStore
     var goToData: () -> Void = {}
-    @State private var selectedArtist = DiscographyView.favoriteArtists[0]
+    @AppStorage("ui.discographyArtist")
+    private var selectedArtist = DiscographyView.favoriteArtists[0]
     @State private var customArtist = ""
     @State private var catalog: [CatalogTrack] = []
     @State private var catalogArtist = ""
     @State private var catalogMessage: String? = nil
     @State private var isFetchingCatalog = false
-    @State private var listMode: ListMode = .unplayed
+    @AppStorage("ui.discographyListMode") private var listMode: ListMode = .unplayed
     @State private var shareItem: ShareItem? = nil
     /// 一覧の制覇率バー用に、保存済みカタログをまとめて保持する。
     @State private var cachedCatalogs: [String: [CatalogTrack]] = [:]
@@ -43,12 +44,14 @@ struct DiscographyView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceL) {
                     if let aggregate = store.aggregate {
                         summarySection(aggregate)
-                        artistSection(aggregate)
+                        artistSection(aggregate, proxy: proxy)
                         discographySection(aggregate)
+                            .id("discographyDetail")
                     } else {
                         emptySection
                     }
@@ -58,6 +61,7 @@ struct DiscographyView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(Theme.spaceM)
+            }
             }
             .background(Theme.pageBackground)
             .navigationTitle("全曲制覇率")
@@ -72,21 +76,12 @@ struct DiscographyView: View {
     }
 
     private var emptySection: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceM) {
-            Text("好きなアーティストの全曲のうち、\n何曲聴いたかを確かめます")
-                .font(.headline)
-            Text("「データ」タブで履歴を読み込むと、聴いた曲がアーティストごとに並びます。")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Button {
-                goToData()
-            } label: {
-                Label("データタブで履歴を読み込む", systemImage: "folder")
-                    .padding(.horizontal, Theme.spaceM)
-                    .frame(minHeight: 44)
-            }
-            .primaryButton()
-        }
+        EmptyStateView(
+            systemImage: "checkmark.circle",
+            title: "好きなアーティストの全曲のうち、\n何曲聴いたかを確かめます",
+            message: "履歴を読み込むと、聴いた曲がアーティストごとに並びます。",
+            actionTitle: "データタブで履歴を読み込む",
+            action: goToData)
     }
 
     private func summarySection(_ aggregate: ListeningAggregate) -> some View {
@@ -95,8 +90,11 @@ struct DiscographyView: View {
             Card {
                 VStack(spacing: Theme.spaceS) {
                     InfoRow(label: "総再生回数", value: "\(Format.count(aggregate.totalPlays))回")
+                    Divider().overlay(Theme.line)
                     InfoRow(label: "曲の種類", value: "\(Format.count(aggregate.tracks.count))曲")
-                    InfoRow(label: "期間", value: "\(aggregate.firstDay) 〜 \(aggregate.lastDay)")
+                    Divider().overlay(Theme.line)
+                    InfoRow(label: "期間",
+                            value: "\(Format.japaneseDay(aggregate.firstDay)) 〜 \(Format.japaneseDay(aggregate.lastDay))")
                 }
             }
         }
@@ -104,9 +102,9 @@ struct DiscographyView: View {
 
     /// 21組それぞれ、履歴の中で聴いた曲数。カタログ取得済みなら制覇率も出す。
     /// 一覧のバーは無彩色（朱色は詳細の大きなバーだけ）。タップで下の詳細に切り替わる。
-    private func artistSection(_ aggregate: ListeningAggregate) -> some View {
-        VStack(alignment: .leading, spacing: Theme.spaceS) {
-            SectionLabel(title: "追っているアーティスト", detail: "聴いた曲数")
+    private func artistSection(_ aggregate: ListeningAggregate,
+                               proxy: ScrollViewProxy) -> some View {
+        CollapsibleSection(title: "追っているアーティスト", detail: "聴いた曲数") {
             Card {
                 VStack(spacing: 0) {
                     ForEach(Self.favoriteArtists, id: \.self) { name in
@@ -120,6 +118,9 @@ struct DiscographyView: View {
                             selectedArtist = name
                             customArtist = ""
                             loadCachedCatalog()
+                            withAnimation(Theme.spring) {
+                                proxy.scrollTo("discographyDetail", anchor: .top)
+                            }
                         } label: {
                             VStack(alignment: .leading, spacing: Theme.spaceS) {
                                 HStack(spacing: Theme.spaceS) {
@@ -153,10 +154,15 @@ struct DiscographyView: View {
                                                           : Theme.barNeutral)
                                 }
                             }
+                            .padding(.horizontal, Theme.spaceS)
+                            .padding(.vertical, 6)
                             .frame(minHeight: 44)
+                            .background(name == artist ? Theme.accentSoft : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: Theme.radiusControl,
+                                                             style: .continuous))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .pressable()
                         .accessibilityLabel(ratio.map {
                             "\(name)、\(played.count)曲、制覇率\(Format.percent($0))"
                         } ?? "\(name)、\(played.count)曲")
@@ -188,12 +194,20 @@ struct DiscographyView: View {
                     customArtist = ""
                     loadCachedCatalog()
                 }
-                TextField("例: ヨルシカ", text: $customArtist)
-                    .textFieldStyle(.roundedBorder)
+                TextField("別のアーティスト名", text: $customArtist)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
                     .accessibilityLabel("アーティスト名を入力")
                     .onSubmit { loadCachedCatalog() }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(Theme.cardBackground,
+                                in: RoundedRectangle(cornerRadius: Theme.radiusControl,
+                                                     style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.radiusControl,
+                                         style: .continuous)
+                            .strokeBorder(Theme.line, lineWidth: 1))
             }
             Button {
                 fetchCatalog(artist: artist)
@@ -231,10 +245,18 @@ struct DiscographyView: View {
                                 .font(.largeTitle.weight(.semibold))
                                 .foregroundStyle(ratio >= 1 ? Theme.complete : Color.primary)
                                 .monospacedDigit()
-                            Text("\(Format.count(playedCatalog.count)) / "
-                                 + "\(Format.count(catalogForArtist.count))曲を聴取済み")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                                .monospacedDigit()
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("\(Format.count(playedCatalog.count)) / "
+                                     + "\(Format.count(catalogForArtist.count))曲を聴取済み")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                if !unplayed.isEmpty {
+                                    Text("あと\(Format.count(unplayed.count))曲")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Theme.accent)
+                                        .monospacedDigit()
+                                }
+                            }
                         }
                         CompletionBar(ratio: ratio,
                                       color: ratio >= 1 ? Theme.complete : Theme.accent,
@@ -272,7 +294,9 @@ struct DiscographyView: View {
                                    + "アーティスト名の表記を確かめてください。")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         } else {
-                            ForEach(shown.prefix(50)) { track in
+                            ForEach(Array(shown.prefix(50).enumerated()),
+                                    id: \.element.id) { index, track in
+                                if index > 0 { Divider().overlay(Theme.line) }
                                 HStack(alignment: .firstTextBaseline,
                                        spacing: Theme.spaceM) {
                                     VStack(alignment: .leading, spacing: 1) {
